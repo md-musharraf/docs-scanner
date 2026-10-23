@@ -112,6 +112,11 @@ async function getWorker(langs: string[]): Promise<Worker> {
     logger: (m) => {
       if (m.status === 'recognizing text') progressListener?.(m.progress);
     },
+  }).then(async (w) => {
+    // Sauvola (local) thresholding: shadows and uneven light on phone photos no longer wipe out
+    // words the way the default global Otsu does, and clean pages read the same or better
+    await w.setParameters({ thresholding_method: '2' });
+    return w;
   });
   current = { key, worker };
   worker.catch((err) => {
@@ -120,6 +125,10 @@ async function getWorker(langs: string[]): Promise<Worker> {
   });
   return worker;
 }
+
+/** PDF render scale for OCR: 300 dpi (Tesseract's sweet spot, keeps 300 dpi scans sharp), capped for phone memory */
+export const ocrRenderScale = (size: { width: number; height: number }) =>
+  Math.min(300 / 72, 3500 / Math.max(size.width, size.height));
 
 export interface OcrLine {
   text: string;
@@ -163,6 +172,23 @@ export async function recognizeText(
       }
     }
     return { text: data.text.trim(), lines };
+  } finally {
+    progressListener = null;
+  }
+}
+
+/** Recognize an image and return its text as an invisible, selectable one-page PDF (no image) */
+export async function recognizeTextLayer(
+  image: HTMLCanvasElement | Blob | string,
+  langs: string[],
+  onProgress?: (progress: number) => void
+): Promise<Uint8Array> {
+  const worker = await getWorker(langs.length ? langs : ['eng']);
+  progressListener = onProgress ?? null;
+  try {
+    const { data } = await worker.recognize(image, { pdfTextOnly: true }, { pdf: true });
+    if (!data.pdf) throw new Error('OCR produced no text layer');
+    return new Uint8Array(data.pdf);
   } finally {
     progressListener = null;
   }

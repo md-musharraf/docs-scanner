@@ -1,3 +1,4 @@
+import { Util } from 'pdfjs-dist';
 import { loadPdfDocument } from './pdfRenderer';
 import { logger } from '../core/logger';
 
@@ -21,19 +22,27 @@ export async function extractPdfText(
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
+      // Lines are compared as the reader sees the page, so text on /Rotate'd pages keeps its lines
+      const view = page.getViewport({ scale: 1 }).transform;
       let text = '';
       let lastY: number | null = null;
       let lastHeight = 0;
+      let lastEnd = 0;
+      let eol = false;
       for (const item of content.items) {
         if (!('str' in item)) continue;
-        const y = item.transform[5];
+        const [, , , , x, y] = Util.transform(view, item.transform);
         if (lastY !== null && Math.abs(y - lastY) > 2) {
           if (!text.endsWith('\n')) text += '\n';
           // A jump of more than ~2 lines means a blank line / new paragraph
           if (lastHeight > 0 && Math.abs(y - lastY) > lastHeight * 2.2 && !text.endsWith('\n\n')) text += '\n';
+        } else if (eol) {
+          // pdf.js flags false line ends in rotated text (OCR layers): same line, further right = a space
+          text += x >= lastEnd - 1 ? (/\s$/.test(text) ? '' : ' ') : '\n';
         }
         text += item.str;
-        if (item.hasEOL) text += '\n';
+        eol = item.hasEOL;
+        lastEnd = x + item.width;
         lastY = y;
         if (item.height > 0) lastHeight = item.height;
       }

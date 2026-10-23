@@ -25,7 +25,7 @@ import { openPdf } from '../../lib/pdfRenderer';
 import type { OpenPdf } from '../../lib/pdfRenderer';
 import { applyPdfEdits, cssFontFamily, groupTextLines, ocrToLines, sampleColors, toCss } from '../../lib/pdfEdit';
 import type { FontFamily, PdfEdit, RGB, TextLine } from '../../lib/pdfEdit';
-import { recognizeText, OcrLanguageUnavailableError } from '../../lib/ocr';
+import { recognizeText, ocrRenderScale, OcrLanguageUnavailableError } from '../../lib/ocr';
 import { saveDocumentLocally } from '../../lib/storage';
 import { generateDocumentThumbnail } from '../../utils/fileUtils';
 import { disposeCanvas } from '../../utils/geometry';
@@ -290,12 +290,20 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ onDocumentSaved }) => 
   );
 
   const detectText = async () => {
-    const canvas = canvasRef.current;
-    if (!canvas || !view) return;
+    const doc = docRef.current;
+    if (!doc || !view) return;
     setOcr(0);
     try {
-      const res = await recognizeText(canvas, settings.ocrLanguages, (p) => setOcr(p));
-      const found = ocrToLines(res.lines, view.scale);
+      // A sharper render than the on-screen one: small print reads far more reliably at 300 dpi
+      const scale = ocrRenderScale(view);
+      const canvas = await doc.renderCanvas(view.index + 1, scale);
+      let res;
+      try {
+        res = await recognizeText(canvas, settings.ocrLanguages, (p) => setOcr(p));
+      } finally {
+        disposeCanvas(canvas);
+      }
+      const found = ocrToLines(res.lines, scale);
       setLines((prev) => ({ ...prev, [view.index]: found }));
       setScanned((prev) => ({ ...prev, [view.index]: false }));
       showToast(found.length ? `Found ${found.length} lines — tap one to edit it` : 'No readable text found on this page', found.length ? 'success' : 'info');

@@ -18,6 +18,7 @@ import {
   FileType2,
   FilePen,
   FileText,
+  ScanSearch,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -40,6 +41,7 @@ export type ActiveTab =
   | 'protect'
   | 'unlock'
   | 'pdf2text'
+  | 'ocrpdf'
   | 'editpdf'
   | 'docedit';
 
@@ -246,6 +248,16 @@ export const TOOLS: ToolDefinition[] = [
     color: 'cyan',
     route: { tab: 'pdf2text' },
     keywords: 'text copy extract words txt ocr',
+  },
+  {
+    id: 'ocrpdf',
+    title: 'Searchable PDF',
+    description: 'Make scanned PDFs searchable and copyable with offline OCR',
+    icon: ScanSearch,
+    group: 'convert',
+    color: 'teal',
+    route: { tab: 'ocrpdf' },
+    keywords: 'ocr searchable scan text layer recognize find copy select',
   },
   {
     id: 'pdf2img',

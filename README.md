@@ -16,7 +16,7 @@ A fast, **offline-first** mobile application for document scanning, editing PDFs
 | **Organize** | 📑 Merge · ✂️ Split / extract · 🗂️ Organize pages (reorder, rotate, duplicate) · 🗑️ Delete pages |
 | **Edit & Sign** | ✏️ **Edit PDF** (new — tap any line to change it, add text, erase; works on scanned PDFs via on-device OCR; matches size, ink and paper colour; replaced text is really removed from the file) · 🖊️ **Sign PDF** (draw or type a signature, add date / text / image stamps, drag & resize, copy to all pages, remembered signature) · Watermark · Page numbers · Edit properties |
 | **Security** | 🔒 **Protect PDF** (AES-256 password, print/copy/edit permissions) · 🔓 **Unlock PDF** |
-| **Convert & Optimize** | 📖 **PDF Reader** · 📝 **PDF to Text** (copy / share / save .txt; scanned pages are read with OCR) · PDF → JPG/PNG (ZIP) · Compress PDF / resize photos to exact KB |
+| **Convert & Optimize** | 📖 **PDF Reader** · 🔎 **Searchable PDF** (new — offline OCR adds invisible, selectable text over scanned pages so they can be searched and copied in any reader; pages look exactly the same) · 📝 **PDF to Text** (copy / share / save .txt; scanned pages are read with OCR) · PDF → JPG/PNG (ZIP) · Compress PDF / resize photos to exact KB |
 
 **Home screen** — quick actions (Scan, Photos → PDF, Open PDF), pinnable favorite tools (★ on the Tools page), recently used tools, and recent documents with open / share / save.
 
@@ -59,7 +59,7 @@ npm run build   # type-check + production build
 npm run lint
 ```
 
-PDF engine regression check (runs in a real browser, no extra dependencies): start `npm run dev` and open `http://localhost:5173/e2e/engine-check.html`. It should end with `N/N passed` — it covers merge/split/organize/delete, page numbers & watermarks on rotated pages, signature placement, compression, metadata, password protect/unlock (including owner-password-only PDFs), text extraction, Word `.docx` export/import, document → PDF, PDF text editing (incl. removal of replaced text and the safety fallback), and offline OCR.
+PDF engine regression check (runs in a real browser, no extra dependencies): start `npm run dev` and open `http://localhost:5173/e2e/engine-check.html`. It should end with `N/N passed` — it covers merge/split/organize/delete, page numbers & watermarks on rotated pages, signature placement, compression, metadata, password protect/unlock (including owner-password-only PDFs), text extraction, Word `.docx` export/import, document → PDF, PDF text editing (incl. removal of replaced text and the safety fallback), offline OCR (incl. shadowed photos), and searchable-PDF text layers on normal and rotated pages.
 
 ---
 

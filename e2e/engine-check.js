@@ -13,6 +13,7 @@ import { documentToPDF } from '../src/lib/docPdf.ts';
 import { sanitizeHtml, htmlToBlocks, blocksToHtml } from '../src/lib/richText.ts';
 import { groupTextLines, applyPdfEdits, ocrToLines } from '../src/lib/pdfEdit.ts';
 import { recognizeText } from '../src/lib/ocr.ts';
+import { makeSearchablePdf } from '../src/lib/docImport.ts';
 import { estimatePerspectiveDimensions } from '../src/utils/geometry.ts';
 import { autoDetectDocumentCorners } from '../src/lib/perspectiveTransform.ts';
 import { compressImageToTargetKB } from '../src/services/imageCompressor.ts';
@@ -471,6 +472,65 @@ await check('offline OCR reads printed text and gives line boxes (bundled Englis
   const lines = ocrToLines(result.lines, 1);
   assert(lines.length === 2, JSON.stringify(lines));
   assert(near(lines[0].x, 40, 6) && near(lines[0].baseline, 90, 4) && near(lines[0].fontSize, 48, 10), `line geometry ${JSON.stringify(lines[0])}`);
+});
+
+await check('OCR reads text in a shadowed, unevenly lit photo', async () => {
+  const c = document.createElement('canvas');
+  c.width = 1400;
+  c.height = 520;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 1400, 520);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.5, '#8d8a84');
+  g.addColorStop(1, '#2e2c2a');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 1400, 520);
+  x.fillStyle = '#151515';
+  x.font = '40px Arial';
+  const lines = ['Invoice 2291 dated 14 March 2026', 'Customer Priya Sharma Kolkata', 'Please pay within 30 days', 'Phone 98300 12345 total 12,450.00'];
+  lines.forEach((l, i) => x.fillText(l, 30, 60 + i * 146));
+  const { text } = await recognizeText(c, ['eng']);
+  // The global threshold used before lost the whole dark half of this image
+  for (const l of lines) assert(text.includes(l), `missing "${l}" in ${JSON.stringify(text)}`);
+});
+
+await check('searchable PDF: scanned pages get invisible text in the right place (incl. /Rotate 90)', async () => {
+  const c = document.createElement('canvas');
+  c.width = 1000;
+  c.height = 400;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, 1000, 400);
+  x.fillStyle = '#111';
+  x.font = '48px Arial';
+  x.fillText('Invoice Total 1234', 40, 90);
+  x.fillText('Paid on 5 March', 40, 250);
+  const d = await PDFDocument.create();
+  const jpg = await d.embedJpg(c.toDataURL('image/jpeg', 0.92));
+  for (const rot of [0, 90]) {
+    const page = d.addPage(rot ? [200, 500] : [500, 200]);
+    page.setRotation(degrees(rot));
+    const v = E.visualFrame(page);
+    page.drawImage(jpg, { ...v.toPdf(0, 0), width: v.width, height: v.height, rotate: v.rotate });
+  }
+  d.addPage([500, 200]).drawText('This page already has plenty of real text', { x: 20, y: 100, size: 14 });
+  const src = await d.save();
+  const out = await makeSearchablePdf(src, { langs: ['eng'] });
+  assert(out.ocrPages === 2 && out.totalPages === 3, JSON.stringify({ ocrPages: out.ocrPages, totalPages: out.totalPages }));
+  const pages = await extractPdfText(out.bytes);
+  assert(/This page already/.test(pages[2].text), 'text page changed');
+  const doc = await openPdf(out.bytes);
+  try {
+    for (const n of [1, 2]) {
+      assert(/Invoice Total 1234/.test(pages[n - 1].text) && /Paid on 5 March/.test(pages[n - 1].text), `page ${n}: ${JSON.stringify(pages[n - 1].text)}`);
+      const items = (await doc.textItems(n)).filter((i) => i.str.trim());
+      const first = items.find((i) => /Invoice/.test(i.str));
+      // Image px → visible page points is ×0.5: "Invoice" starts at x 20, baseline 45
+      assert(first && near(first.x, 20, 6) && near(first.baseline, 45, 6), `page ${n} position ${JSON.stringify(first)}`);
+    }
+  } finally {
+    doc.close();
+  }
 });
 
 await check('scanned PDFs: fax-compressed (CCITT) images render', async () => {

@@ -15,7 +15,7 @@ interface IncomingFilesSheetProps {
   source?: 'external' | 'library';
 }
 
-const PDF_TOOLS = ['editpdf', 'docedit', 'sign', 'resize', 'protect', 'merge', 'split', 'organize', 'pdf2text', 'pdf2img', 'watermark'];
+const PDF_TOOLS = ['editpdf', 'docedit', 'sign', 'resize', 'protect', 'merge', 'split', 'organize', 'pdf2text', 'ocrpdf', 'pdf2img', 'watermark'];
 const IMAGE_TOOLS = ['img2pdf', 'docedit', 'resize'];
 const WORD_TOOLS = ['docedit'];
 

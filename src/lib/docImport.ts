@@ -1,6 +1,7 @@
 import { extractPdfText } from './pdfText';
 import { openPdf } from './pdfRenderer';
-import { recognizeText } from './ocr';
+import { recognizeText, recognizeTextLayer, ocrRenderScale } from './ocr';
+import { loadPdfForEditing, visualFrame } from './pdfEngine';
 import { docxToBlocks } from './docx';
 import { textToBlocks } from './richText';
 import type { DocBlock } from './richText';
@@ -34,10 +35,7 @@ export async function readPdfPages(
       }
       const label = `Reading scanned page ${page.pageNumber} of ${extracted.length}`;
       onStatus?.(label, 0);
-      // ~180 dpi, capped so huge pages don't exhaust phone memory
-      const size = await doc.pageSize(page.pageNumber);
-      const scale = Math.min(2.5, 3500 / Math.max(size.width, size.height));
-      const canvas = await doc.renderCanvas(page.pageNumber, scale);
+      const canvas = await doc.renderCanvas(page.pageNumber, ocrRenderScale(await doc.pageSize(page.pageNumber)));
       try {
         const result = await recognizeText(canvas, langs, (p) => onStatus?.(label, p));
         out.push({ text: result.text, ocr: true });
@@ -46,6 +44,45 @@ export async function readPdfPages(
       }
     }
     return out;
+  } finally {
+    doc.close();
+  }
+}
+
+/**
+ * Make scanned pages searchable: each page without a text layer gets invisible, selectable
+ * OCR text laid exactly over the picture (the page itself is left untouched).
+ * Returns the original bytes when every page already has text.
+ */
+export async function makeSearchablePdf(
+  data: Uint8Array,
+  { langs, onStatus }: { langs: string[]; onStatus?: ImportStatus }
+): Promise<{ bytes: Uint8Array; ocrPages: number; totalPages: number }> {
+  onStatus?.('Reading text…');
+  const extracted = await extractPdfText(data);
+  const scans = extracted.filter((p) => p.text.replace(/\s/g, '').length < MIN_TEXT_CHARS);
+  if (!scans.length) return { bytes: data, ocrPages: 0, totalPages: extracted.length };
+
+  const pdfDoc = await loadPdfForEditing(data);
+  const doc = await openPdf(data);
+  try {
+    for (const [i, scan] of scans.entries()) {
+      const label = `Recognizing page ${scan.pageNumber} (${i + 1} of ${scans.length})`;
+      onStatus?.(label, 0);
+      const canvas = await doc.renderCanvas(scan.pageNumber, ocrRenderScale(await doc.pageSize(scan.pageNumber)));
+      let layer: Uint8Array;
+      try {
+        layer = await recognizeTextLayer(canvas, langs, (p) => onStatus?.(label, p));
+      } finally {
+        disposeCanvas(canvas);
+      }
+      // The render is the page as seen (rotation applied); stretch the layer over that view
+      const page = pdfDoc.getPage(scan.pageNumber - 1);
+      const view = visualFrame(page);
+      const [text] = await pdfDoc.embedPdf(layer);
+      page.drawPage(text, { ...view.toPdf(0, 0), width: view.width, height: view.height, rotate: view.rotate });
+    }
+    return { bytes: await pdfDoc.save(), ocrPages: scans.length, totalPages: extracted.length };
   } finally {
     doc.close();
   }
