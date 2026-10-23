@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   Camera,
   RefreshCw,
@@ -22,7 +22,7 @@ import {
   triggerHaptic,
 } from '../../utils/formatters';
 import { rotateImageCanvas, disposeCanvas } from '../../utils/geometry';
-import { fileToDataUrl } from '../../utils/fileUtils';
+import { fileToDataUrl, generateDocumentThumbnail } from '../../utils/fileUtils';
 import { DocNameInput } from '../common/DocNameInput';
 import { ActionButton } from '../common/ActionButton';
 import { imagesToPDF } from '../../lib/pdfEngine';
@@ -33,6 +33,7 @@ import {
 } from '../../lib/perspectiveTransform';
 import { applyImageFilter, loadImageElement } from '../../lib/imageFilters';
 import { PdfViewerModal } from '../common/PdfViewerModal';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { CropModal } from './CropModal';
 import { useToast } from '../../hooks/useToast';
 import { logger } from '../../core/logger';
@@ -53,6 +54,8 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchOn, setTorchOn] = useState(false);
   const [pages, setPages] = useState<ScannedPageItem[]>([]);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const cancelClear = useCallback(() => setConfirmClear(false), []);
   const [isCapturing, setIsCapturing] = useState(false);
   const [showShutterFlash, setShowShutterFlash] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -209,40 +212,44 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
     } else {
       // Multi-file batch import -> Auto-process and add all directly
       showToast(`Importing ${fileList.length} photos...`, 'info');
-      try {
-        const newBatch: ScannedPageItem[] = [];
+      const newBatch: ScannedPageItem[] = [];
+      let failed = 0;
 
-        for (const file of fileList) {
+      // One unreadable photo must not throw away the pages already processed
+      for (const file of fileList) {
+        const canvas = document.createElement('canvas');
+        try {
           const rawUrl = await fileToDataUrl(file);
-
           const img = await loadImageElement(rawUrl);
-          const canvas = document.createElement('canvas');
           canvas.width = img.naturalWidth;
           canvas.height = img.naturalHeight;
           const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0);
-            const corners = autoDetectDocumentCorners(canvas);
-            const croppedCanvas = warpPerspectiveCrop(canvas, corners);
-            const processedUrl = await applyImageFilter(croppedCanvas, 'bw_document');
+          if (!ctx) throw new Error('Canvas 2D context not available');
+          ctx.drawImage(img, 0, 0);
+          const corners = autoDetectDocumentCorners(canvas);
+          const croppedCanvas = warpPerspectiveCrop(canvas, corners);
+          const processedUrl = await applyImageFilter(croppedCanvas, 'bw_document');
+          disposeCanvas(croppedCanvas);
 
-            newBatch.push({
-              id: `page_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-              originalDataUrl: rawUrl,
-              processedDataUrl: processedUrl,
-              filter: 'bw_document',
-            });
-
-            disposeCanvas(canvas);
-            disposeCanvas(croppedCanvas);
-          }
+          newBatch.push({
+            id: `page_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            originalDataUrl: rawUrl,
+            processedDataUrl: processedUrl,
+            filter: 'bw_document',
+          });
+        } catch (err) {
+          failed++;
+          logger.error('CameraScanner', `Error importing ${file.name}`, err);
+        } finally {
+          disposeCanvas(canvas);
         }
+      }
 
-        setPages((prev) => [...prev, ...newBatch]);
+      if (newBatch.length) setPages((prev) => [...prev, ...newBatch]);
+      if (failed) {
+        showToast(`Added ${newBatch.length} pages — ${failed} photo${failed === 1 ? '' : 's'} could not be read`, 'error');
+      } else {
         showToast(`Added ${newBatch.length} scanned pages!`, 'success');
-      } catch (err) {
-        logger.error('CameraScanner', 'Error importing batch', err);
-        showToast('Error importing photos', 'error');
       }
     }
   };
@@ -288,6 +295,8 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
     triggerHaptic(25);
     const page = pages[idx];
     if (!page) return;
+    // Apply by id: pages may be reordered while the rotation is being drawn
+    const pageId = page.id;
 
     try {
       const imgProc = await loadImageElement(page.processedDataUrl);
@@ -301,11 +310,10 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
       disposeCanvas(canvasOrig);
 
       setPages((prev) =>
-        prev.map((p, i) =>
-          i === idx ? { ...p, processedDataUrl: newProcUrl, originalDataUrl: newOrigUrl } : p
+        prev.map((p) =>
+          p.id === pageId ? { ...p, processedDataUrl: newProcUrl, originalDataUrl: newOrigUrl } : p
         )
       );
-      showToast(`Page ${idx + 1} rotated`, 'info');
     } catch (err) {
       logger.error('CameraScanner', 'Error rotating page', err);
     }
@@ -331,7 +339,8 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
     try {
       const pdfBytes = await imagesToPDF(
         pages.map((p) => ({ dataUrl: p.processedDataUrl })),
-        { pageSize: 'a4', orientation: 'portrait', margin: 15 }
+        // auto: a page rotated to landscape gets a landscape sheet instead of being shrunk
+        { pageSize: 'a4', orientation: 'auto', margin: 15 }
       );
 
       const finalName = ensurePdfExtension(docName, 'Scan');
@@ -340,7 +349,8 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         name: finalName,
         sizeBytes: pdfBytes.byteLength,
         pageCount: pages.length,
-        thumbnailUrl: pages[0].processedDataUrl,
+        thumbnailUrl: await generateDocumentThumbnail(pdfBytes, ''),
+        category: 'scan',
         data: pdfBytes,
       });
 
@@ -359,7 +369,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
   };
 
   return (
-    <div className="flex flex-col h-full max-w-4xl mx-auto space-y-4 pb-28 md:pb-6 animate-in fade-in duration-300">
+    <div className="flex flex-col h-full max-w-4xl mx-auto space-y-4 pb-2 animate-in fade-in duration-300">
       {/* Top Controls & Document Name Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/80 p-3 sm:p-4 rounded-2xl border border-slate-800 backdrop-blur-md shadow-md">
         <DocNameInput
@@ -388,7 +398,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
       </div>
 
       {/* Main Viewfinder / Camera Container */}
-      <div className="relative w-full aspect-[3/4] sm:aspect-[4/3] max-h-[55vh] bg-slate-950 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl flex items-center justify-center">
+      <div className="keep-dark relative w-full aspect-[3/4] sm:aspect-[4/3] max-h-[55vh] bg-slate-950 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl flex items-center justify-center">
         {/* Shutter flash animation */}
         {showShutterFlash && (
           <div className="absolute inset-0 bg-white z-40 pointer-events-none animate-out fade-out duration-150"></div>
@@ -498,7 +508,8 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
           type="button"
           onClick={handleCapture}
           disabled={isCapturing}
-          className="relative group p-1 rounded-full bg-gradient-to-tr from-blue-600 via-cyan-400 to-indigo-500 shadow-xl shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          aria-label="Capture page"
+          className="keep-dark relative group p-1 rounded-full bg-gradient-to-tr from-blue-600 via-cyan-400 to-indigo-500 shadow-xl shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all cursor-pointer"
         >
           <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-slate-950 flex items-center justify-center group-hover:bg-slate-900 transition-colors border-2 border-white/20">
             <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white group-hover:bg-blue-400 transition-all flex items-center justify-center text-slate-950">
@@ -513,10 +524,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              if (window.confirm('Clear all scanned pages?')) {
-                setPages([]);
-                showToast('Cleared all pages', 'info');
-              }
+              setConfirmClear(true);
             }}
             className="flex flex-col items-center justify-center p-3 rounded-2xl bg-slate-900/80 border border-slate-800 hover:bg-red-500/20 hover:border-red-500/30 text-slate-300 hover:text-red-400 transition-all active:scale-95 cursor-pointer min-w-[56px] min-h-[56px]"
             title="Clear all pages"
@@ -624,6 +632,20 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         onClose={() => setIsPreviewOpen(false)}
         pdfData={generatedPdf}
         filename={ensurePdfExtension(docName, 'Scan')}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmClear}
+        title="Clear all scanned pages?"
+        message={`All ${pages.length} pages in this scan will be discarded.`}
+        confirmLabel="Clear"
+        destructive
+        onConfirm={() => {
+          setConfirmClear(false);
+          setPages([]);
+          showToast('Cleared all pages', 'info');
+        }}
+        onCancel={cancelClear}
       />
     </div>
   );

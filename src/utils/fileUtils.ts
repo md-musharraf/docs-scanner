@@ -1,5 +1,4 @@
 import { logger } from '../core/logger';
-import { renderPdfThumbnail } from '../lib/pdfRenderer';
 
 /**
  * Convert a Blob to a base64 Data URL
@@ -87,6 +86,8 @@ export async function generateDocumentThumbnail(
   fallback: string = ''
 ): Promise<string> {
   try {
+    // pdf.js is large: load it when a thumbnail is needed, not with every importer of this file
+    const { renderPdfThumbnail } = await import('../lib/pdfRenderer');
     const thumb = await renderPdfThumbnail(pdfData, 1);
     return thumb || fallback;
   } catch (err) {

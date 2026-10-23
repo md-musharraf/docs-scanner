@@ -152,6 +152,122 @@ function applySauvolaMagicBW(
 }
 
 /**
+ * Edge cleaning for Magic B&W: solid dark regions connected to the page border are
+ * table/background captured outside the paper, or shadowed binding. They are removed,
+ * while thin strokes (handwriting, print, ruled lines) are never flood-filled through,
+ * so text that happens to touch those regions survives.
+ */
+function cleanDarkBorders(data: Uint8ClampedArray, width: number, height: number) {
+  const total = width * height;
+  const dark = new Uint8Array(total);
+  for (let i = 0; i < total; i++) dark[i] = data[i * 4] < 128 ? 1 : 0;
+
+  // Integral image of the dark mask for O(1) box sums
+  const w1 = width + 1;
+  const integral = new Int32Array(w1 * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += dark[y * width + x];
+      integral[(y + 1) * w1 + x + 1] = integral[y * w1 + x + 1] + row;
+    }
+  }
+
+  // "Solid" = dark pixel whose 7x7 neighbourhood is at least 85% dark (strokes are thinner)
+  const r = 3;
+  const solid = new Uint8Array(total);
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(height, y + r + 1);
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (!dark[i]) continue;
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(width, x + r + 1);
+      const sum = integral[y1 * w1 + x1] - integral[y0 * w1 + x1] - integral[y1 * w1 + x0] + integral[y0 * w1 + x0];
+      if (sum >= (x1 - x0) * (y1 - y0) * 0.85) solid[i] = 1;
+    }
+  }
+
+  const minBlob = Math.max(400, Math.round(total * 0.002));
+  const removed = new Uint8Array(total);
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+
+  const fillFrom = (start: number) => {
+    if (visited[start] || !solid[start]) return;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+    visited[start] = 1;
+    while (head < tail) {
+      const i = queue[head++];
+      const x = i % width;
+      if (x > 0 && solid[i - 1] && !visited[i - 1]) { visited[i - 1] = 1; queue[tail++] = i - 1; }
+      if (x < width - 1 && solid[i + 1] && !visited[i + 1]) { visited[i + 1] = 1; queue[tail++] = i + 1; }
+      if (i >= width && solid[i - width] && !visited[i - width]) { visited[i - width] = 1; queue[tail++] = i - width; }
+      if (i + width < total && solid[i + width] && !visited[i + width]) { visited[i + width] = 1; queue[tail++] = i + width; }
+    }
+    if (tail < minBlob) return;
+    for (let k = 0; k < tail; k++) removed[queue[k]] = 1;
+  };
+
+  for (let x = 0; x < width; x++) {
+    fillFrom(x);
+    fillFrom((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y++) {
+    fillFrom(y * width);
+    fillFrom(y * width + width - 1);
+  }
+
+  // Grow the removed area a few pixels over dark fringe pixels (ragged blob edges)
+  let frontier: number[] = [];
+  for (let i = 0; i < total; i++) if (removed[i]) frontier.push(i);
+  for (let step = 0; step < r + 1 && frontier.length; step++) {
+    const next: number[] = [];
+    for (const i of frontier) {
+      const x = i % width;
+      const n = [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width];
+      for (const j of n) {
+        if (j >= 0 && j < total && dark[j] && !removed[j]) {
+          removed[j] = 1;
+          next.push(j);
+        }
+      }
+    }
+    frontier = next;
+  }
+
+  for (let i = 0; i < total; i++) {
+    if (!removed[i]) continue;
+    const o = i * 4;
+    data[o] = 255;
+    data[o + 1] = 255;
+    data[o + 2] = 255;
+  }
+}
+
+/**
+ * Median perceptual luminance, sampled on a sparse grid for speed
+ */
+function medianLuminance(data: Uint8ClampedArray): number {
+  const hist = new Uint32Array(256);
+  const step = 4 * 7; // every 7th pixel is plenty for a histogram
+  let n = 0;
+  for (let i = 0; i < data.length; i += step) {
+    hist[(data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8]++;
+    n++;
+  }
+  let acc = 0;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= n / 2) return v;
+  }
+  return 255;
+}
+
+/**
  * Apply filters, shadow removal, and brightness/contrast adjustments with memory & bounds protection
  */
 export async function applyImageFilter(
@@ -209,8 +325,20 @@ export async function applyImageFilter(
   const imgData = ctx.getImageData(0, 0, targetWidth, targetHeight);
   const data = imgData.data;
 
+  // 0. Dark-background content (dark-mode screenshots, chalkboards, light text on dark paper).
+  // Document filters assume dark ink on light paper, so flip polarity for monochrome output
+  // and skip shadow normalization, which would massively over-amplify a dark background.
+  const isDarkBackground = opts.filter !== 'original' && medianLuminance(data) < 96;
+  if (isDarkBackground && (opts.filter === 'bw_document' || opts.filter === 'grayscale')) {
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 255 - data[i];
+      data[i + 1] = 255 - data[i + 1];
+      data[i + 2] = 255 - data[i + 2];
+    }
+  }
+
   // 1. Auto Light & Shadow Normalization
-  if (opts.autoLight && opts.filter !== 'original') {
+  if (opts.autoLight && opts.filter !== 'original' && !(isDarkBackground && opts.filter !== 'bw_document' && opts.filter !== 'grayscale')) {
     normalizeIlluminationAndShadows(data, targetWidth, targetHeight);
   }
 
@@ -270,6 +398,7 @@ function applyUnsharpMask(data: Uint8ClampedArray, width: number, height: number
   // 3. Document Filter Presets
   if (opts.filter === 'bw_document') {
     applySauvolaMagicBW(data, targetWidth, targetHeight, opts.sauvolaSensitivity);
+    cleanDarkBorders(data, targetWidth, targetHeight);
   } else if (opts.filter === 'magic_color') {
     // Magic Color: whiten paper while enriching color ink/stamps
     for (let i = 0; i < data.length; i += 4) {

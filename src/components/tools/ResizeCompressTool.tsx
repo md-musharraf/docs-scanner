@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Minimize2,
   Download,
@@ -28,6 +28,8 @@ import { PdfViewerModal } from '../common/PdfViewerModal';
 import { formatFileSize, ensurePdfExtension, sanitizeFilename, triggerCelebration, triggerHaptic } from '../../utils/formatters';
 import { generateDocumentThumbnail } from '../../utils/fileUtils';
 import { useToast } from '../../hooks/useToast';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { hasQueuedFiles } from '../../services/incomingFiles';
 import { logger } from '../../core/logger';
 
 interface ImageItem {
@@ -67,7 +69,10 @@ interface ResizeCompressToolProps {
 export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocumentSaved }) => {
   const { showToast } = useToast();
   const [images, setImages] = useState<ImageItem[]>([]);
-  const [mode, setMode] = useState<'target' | 'dimension' | 'manual' | 'pdf_compress'>('target');
+  // A PDF shared from another app opens straight into PDF compression
+  const [mode, setMode] = useState<'target' | 'dimension' | 'manual' | 'pdf_compress'>(() =>
+    hasQueuedFiles('application/pdf') ? 'pdf_compress' : 'target'
+  );
 
   // Target KB State
   const [targetKB, setTargetKB] = useState<number>(100);
@@ -98,6 +103,8 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
   const [isZipping, setIsZipping] = useState(false);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
   const [previewItem, setPreviewItem] = useState<ImageItem | null>(null);
+  const closePreview = useCallback(() => setPreviewItem(null), []);
+  useEscapeKey(!!previewItem, closePreview);
 
   // Keep a ref of images for unmount cleanup
   const imagesRef = useRef<ImageItem[]>(images);
@@ -136,7 +143,9 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
         showToast(`Loaded ${selectedPdf.name} (${count} pages)`, 'success');
       } catch (err) {
         logger.error('ResizeCompressTool', 'Error reading PDF', err);
-        showToast('Error reading PDF file', 'error');
+        showToast('Could not open this PDF. It may be damaged.', 'error');
+        setPdfFile(null);
+        setPdfBuffer(null);
       }
       return;
     }
@@ -152,10 +161,16 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
     for (const file of imgFiles) {
       const url = URL.createObjectURL(file);
       const img = new Image();
-      await new Promise((resolve) => {
+      const loaded = await new Promise<boolean>((resolve) => {
         img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
         img.src = url;
       });
+      if (!loaded) {
+        URL.revokeObjectURL(url);
+        showToast(`Can't read ${file.name} — try a JPG or PNG`, 'error');
+        continue;
+      }
 
       newItems.push({
         id: `img_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -168,6 +183,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
       });
     }
 
+    if (newItems.length === 0) return;
     setImages((prev) => [...prev, ...newItems]);
     showToast(`Added ${newItems.length} photo${newItems.length > 1 ? 's' : ''}`, 'success');
   };
@@ -270,6 +286,12 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
         (current, total) => setPdfProgress({ current, total })
       );
 
+      // Rasterizing text/vector PDFs can make them bigger; never hand back a larger "compressed" file
+      if (compressed.byteLength >= pdfFile.size) {
+        showToast('This PDF is already well optimized — compressing would make it larger, so it was kept as is', 'info');
+        return;
+      }
+
       setCompressedPdfBytes(compressed);
 
       const baseName = pdfFile.name.replace(/\.pdf$/i, '');
@@ -308,8 +330,11 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
     const filename = `${baseName}_resized_${Math.round(item.result.sizeBytes / 1024)}kb.${ext}`;
 
     try {
-      await downloadFile(item.result.blob, filename, item.result.format);
-      showToast(`Saved ${filename}`, 'success');
+      const saveResult = await downloadFile(item.result.blob, filename, item.result.format);
+      showToast(
+        saveResult.success ? saveResult.message || `Saved ${filename}` : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
     } catch (err) {
       logger.error('ResizeCompressTool', 'Download error', err);
       showToast('Download failed', 'error');
@@ -333,8 +358,11 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
       }
 
       const zipBlob = await zip.generateAsync({ type: 'blob' });
-      await downloadFile(zipBlob, `compressed_images.zip`, 'application/zip');
-      showToast('ZIP archive saved!', 'success');
+      const saveResult = await downloadFile(zipBlob, `compressed_images.zip`, 'application/zip');
+      showToast(
+        saveResult.success ? saveResult.message || 'ZIP archive saved!' : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
       triggerCelebration();
     } catch (err) {
       logger.error('ResizeCompressTool', 'ZIP download error', err);
@@ -352,7 +380,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
     try {
       const pdfBytes = await imagesToPDF(
         compressed.map((item) => ({ dataUrl: item.result!.dataUrl })),
-        { pageSize: 'a4', orientation: 'portrait', margin: 15 }
+        { pageSize: 'a4', orientation: 'auto', margin: 15 }
       );
 
       const docName = ensurePdfExtension(`Resized_Photos`);
@@ -990,8 +1018,11 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
       {/* Image Preview Modal */}
       {previewItem && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image preview"
           onClick={() => setPreviewItem(null)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer animate-in fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}

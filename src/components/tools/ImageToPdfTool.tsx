@@ -16,7 +16,7 @@ import {
   triggerHaptic,
 } from '../../utils/formatters';
 import { rotateImageCanvas, disposeCanvas } from '../../utils/geometry';
-import { fileToDataUrl } from '../../utils/fileUtils';
+import { fileToDataUrl, generateDocumentThumbnail } from '../../utils/fileUtils';
 import { loadImageElement } from '../../lib/imageFilters';
 import { useToast } from '../../hooks/useToast';
 import { logger } from '../../core/logger';
@@ -39,7 +39,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
   const [docName, setDocName] = useState(() => generateDefaultDocName('Photos'));
   const [options, setOptions] = useState<ImageToPdfOptions>({
     pageSize: 'a4',
-    orientation: 'portrait',
+    orientation: 'auto',
     margin: 15,
   });
   const [isGenerating, setIsGenerating] = useState(false);
@@ -55,9 +55,11 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
     }
 
     try {
-      const loadedItems: ImageFileItem[] = await Promise.all(
-        imgFiles.map(async (file) => {
+      const loaded = await Promise.all(
+        imgFiles.map(async (file): Promise<ImageFileItem | null> => {
           const dataUrl = await fileToDataUrl(file);
+          // Formats the WebView can't decode (e.g. HEIC) would otherwise fail the whole PDF later
+          if (!(await loadImageElement(dataUrl).then(() => true, () => false))) return null;
           return {
             id: `img_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
             file,
@@ -67,18 +69,22 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
           };
         })
       );
+      const loadedItems = loaded.filter((item): item is ImageFileItem => item !== null);
+      const skipped = loaded.length - loadedItems.length;
+      if (skipped) showToast(`Skipped ${skipped} file${skipped > 1 ? 's' : ''} that can’t be read — use JPG or PNG`, 'error');
+      if (loadedItems.length === 0) return;
 
       setImages((prev) => [...prev, ...loadedItems]);
-      showToast(`Added ${imgFiles.length} photo${imgFiles.length > 1 ? 's' : ''}`, 'success');
+      showToast(`Added ${loadedItems.length} photo${loadedItems.length > 1 ? 's' : ''}`, 'success');
     } catch (err) {
       logger.error('ImageToPdfTool', 'Error loading files', err);
       showToast('Error loading photos', 'error');
     }
   };
 
-  const handleRotateImage = async (index: number) => {
+  const handleRotateImage = async (id: string) => {
     triggerHaptic(25);
-    const target = images[index];
+    const target = images.find((item) => item.id === id);
     if (!target) return;
 
     try {
@@ -87,10 +93,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
       const newUrl = canvas.toDataURL('image/jpeg', 0.94);
       disposeCanvas(canvas);
 
-      setImages((prev) =>
-        prev.map((item, idx) => (idx === index ? { ...item, dataUrl: newUrl } : item))
-      );
-      showToast(`Image ${index + 1} rotated`, 'info');
+      setImages((prev) => prev.map((item) => (item.id === id ? { ...item, dataUrl: newUrl } : item)));
     } catch (err) {
       logger.error('ImageToPdfTool', 'Rotate error', err);
     }
@@ -123,7 +126,8 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
         name: finalName,
         sizeBytes: pdfBytes.byteLength,
         pageCount: images.length,
-        thumbnailUrl: images[0]?.dataUrl || '',
+        thumbnailUrl: await generateDocumentThumbnail(pdfBytes, ''),
+        category: 'convert',
         data: pdfBytes,
       });
 
@@ -173,11 +177,12 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
               <p className="text-xs text-slate-400">Rearrange page sequence below</p>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               <DocNameInput
                 value={docName}
                 onChange={setDocName}
                 placeholder="Photos Document"
+                className="flex-1"
               />
               <button
                 type="button"
@@ -217,6 +222,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
                 onChange={(e) => setOptions({ ...options, orientation: e.target.value as any })}
                 className="w-full bg-slate-900 border border-slate-800 text-slate-100 text-xs rounded-xl p-2.5 focus:outline-none focus:border-blue-500 cursor-pointer disabled:opacity-40"
               >
+                <option value="auto">Auto (match each photo)</option>
                 <option value="portrait">Portrait (Vertical)</option>
                 <option value="landscape">Landscape (Horizontal)</option>
               </select>
@@ -248,7 +254,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
                   <img
                     src={img.dataUrl}
                     alt={img.name}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                   <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-white backdrop-blur-sm">
                     Page {idx + 1}
@@ -262,7 +268,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
 
                   <div className="flex items-center space-x-1">
                     <button
-                      onClick={() => handleRotateImage(idx)}
+                      onClick={() => handleRotateImage(img.id)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-800 cursor-pointer"
                       title="Rotate 90°"
                     >

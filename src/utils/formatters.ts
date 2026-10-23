@@ -1,4 +1,5 @@
 import confetti from 'canvas-confetti';
+import { getSettings } from '../core/settings';
 
 /**
  * DRY File Size Formatter
@@ -29,7 +30,7 @@ export function sanitizeFilename(filename: string, fallback: string = 'document'
 
   // Replace invalid filesystem characters /:\*?"<>| and control characters
   let clean = filename
-    .replace(/[/\\?%*:|"<>]/g, '_')
+    .replace(/[/\\?%*:|"<>\p{Cc}]/gu, '_')
     .replace(/\.\.+/g, '.') // Prevent directory traversal ..
     .trim();
 
@@ -37,7 +38,9 @@ export function sanitizeFilename(filename: string, fallback: string = 'document'
   clean = clean.replace(/^[.\s]+|[.\s]+$/g, '');
 
   if (!clean) clean = fallback;
-  return clean.slice(0, 80); // Cap length safely
+  // Cap the length, keeping the extension
+  const ext = /\.[a-z0-9]{1,5}$/i.exec(clean)?.[0] ?? '';
+  return clean.length > 80 ? clean.slice(0, 80 - ext.length) + ext : clean;
 }
 
 /**
@@ -81,6 +84,7 @@ export function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number)
  * Safe, performance-friendly Confetti Trigger
  */
 export function triggerCelebration(particleCount: number = 70) {
+  if (!getSettings().celebrations) return;
   try {
     confetti({
       particleCount,
@@ -97,6 +101,7 @@ export function triggerCelebration(particleCount: number = 70) {
  * Safe Device Haptic Feedback (Vibration API)
  */
 export function triggerHaptic(durationMs: number = 35) {
+  if (!getSettings().haptics) return;
   try {
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       navigator.vibrate(durationMs);

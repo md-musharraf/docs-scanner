@@ -1,32 +1,38 @@
 # 📱 DocuCraft PDF — 100% Offline Mobile PDF Studio & Scanner
 
-An ultra-fast, lightweight (< 2MB bundle), **100% offline** mobile application for document scanning, PDF merging, splitting, converting, watermarking, and page management. All operations run directly inside the device CPU/GPU with zero cloud dependencies and complete user privacy.
+A fast, **offline-first** mobile application for document scanning, editing PDFs and Word files, merging, splitting, converting, watermarking, and page management. Everything runs on the device — including text recognition (OCR) for scans and photos. The only optional online feature is the AI writing assistant, which you switch on with your own key.
 
 ---
 
-## 🌟 Key Features
+## 🌟 Key Features (v2.0)
 
-1. **📸 Camera Document Scanner**:
-   - Live camera document scanning with viewfinder guidelines.
-   - Real-time filters: **Magic B&W** (CamScanner-style paper whitening), **Magic Color**, **Grayscale**, and **Sharp**.
-   - Multi-page batch scan: scan multiple receipts/pages in one go, reorder, delete, and export directly to PDF.
-2. **📑 Merge PDFs**:
-   - Combine multiple PDF documents into a single file with custom page ordering.
-3. **✂️ Split & Extract PDF**:
-   - Visual page thumbnail grid with one-click page selection and custom range support (e.g. `1-3, 5`).
-4. **🖼️ PDF to Image (JPG/PNG)**:
-   - High-definition on-device rendering with single-page downloads or **One-Click Download All as ZIP**.
-5. **📁 Images to PDF Maker**:
-   - Convert multiple gallery photos into formatted PDFs with custom page sizes (A4, Letter, Fit), orientations, and margins.
-6. **🛠️ PDF Power Tools**:
-   - Custom Watermarking (Text, opacity, angle, size).
-   - Page Rotation (90°, 180°, 270° clockwise).
-   - Page Trimmer & Remover.
-7. **💾 Offline Document Library**:
-   - IndexedDB local storage that keeps all your created documents safely on your phone without taking server space.
-8. **📲 PWA & Android APK Ready**:
-   - Works immediately in browser, installable on Android/iOS Home Screen as a native-like PWA.
-   - Ready for standalone Android APK compilation via Capacitor.
+**Classic, easy navigation** — a fixed bottom bar (Home · Tools · Scan · Library · Settings) with a raised Scan button, a back arrow on every tool, and full Android back-button support (closes dialogs first, then walks back to Home; press twice on Home to exit).
+
+**Light & dark themes** — Light, Dark, or follow the phone's System setting (Settings or the moon/sun button in the header).
+
+| Group | Tools |
+| --- | --- |
+| **Create** | 📝 **Word Editor** (new — open/edit/save `.docx`; turn PDFs, scans and photos into editable documents; headings, bold/italic/underline, lists, tables, pictures, page breaks; save as Word or PDF; auto-saved draft) · 📸 Camera scanner (auto edge crop, Magic B&W / Color filters, multi-page) · 🖼️ Images to PDF · ✍️ **Text to PDF** (new — any language, `.txt` import, fonts, margins, page numbers, auto-saved draft) |
+| **Organize** | 📑 Merge · ✂️ Split / extract · 🗂️ Organize pages (reorder, rotate, duplicate) · 🗑️ Delete pages |
+| **Edit & Sign** | ✏️ **Edit PDF** (new — tap any line to change it, add text, erase; works on scanned PDFs via on-device OCR; matches size, ink and paper colour; replaced text is really removed from the file) · 🖊️ **Sign PDF** (draw or type a signature, add date / text / image stamps, drag & resize, copy to all pages, remembered signature) · Watermark · Page numbers · Edit properties |
+| **Security** | 🔒 **Protect PDF** (AES-256 password, print/copy/edit permissions) · 🔓 **Unlock PDF** |
+| **Convert & Optimize** | 📖 **PDF Reader** · 📝 **PDF to Text** (copy / share / save .txt; scanned pages are read with OCR) · PDF → JPG/PNG (ZIP) · Compress PDF / resize photos to exact KB |
+
+**Home screen** — quick actions (Scan, Photos → PDF, Open PDF), pinnable favorite tools (★ on the Tools page), recently used tools, and recent documents with open / share / save.
+
+**Offline Library** — import PDFs from the phone, search, category filters (Scans, Merged, Split, Converted, Signed, Imported, …), open any document in a tool, batch actions, ZIP backup.
+
+**Works with other apps (Android)** — “Open with DocuCraft” for PDFs and Word files and “Share → DocuCraft” for PDFs, Word files and photos (WhatsApp, Files, Gmail…). A sheet lets you read the file, save it to the Library, or open it straight in Edit PDF, Word Editor, Sign, Compress, Protect, Merge, Split, PDF to Text and more.
+
+**Password-protected PDFs everywhere** — every tool asks for the password when you pick a locked PDF and works on it normally.
+
+**Smarter scanning** — Magic B&W cleans away dark table/background edges around the page and correctly handles dark-mode screenshots (light text on dark).
+
+**Text recognition (OCR), offline** — scanned PDFs and photos become editable text on the device (Tesseract LSTM engine). English and Hindi are built in; Bengali, Urdu, Marathi, Tamil, Telugu, Gujarati, Punjabi, Kannada, Malayalam, Arabic and more download once in Settings and then work offline.
+
+**AI writing help (online, optional)** — improve, fix grammar, shorten/lengthen, change tone, summarize or translate text in the Word Editor and Edit PDF. Uses Claude (Anthropic) with your own API key, added in Settings and stored only on the device; only the text you pick is sent. Without a key or internet, everything else keeps working.
+
+**Settings** — theme, haptics, success animation, default author name, saved signature, AI key, OCR languages, storage usage, delete all documents, reset.
 
 ---
 
@@ -46,30 +52,30 @@ When started, Vite will display a local URL and a Network URL:
 
 ---
 
-## 📦 How to Build Native Android APK
-
-To package as a standalone Android APK using Capacitor:
+## ✅ Checks
 
 ```bash
-# 1. Install Capacitor CLI & Android package
-npm install @capacitor/core @capacitor/android
-npm install -D @capacitor/cli
-
-# 2. Initialize Capacitor
-npx cap init "DocuCraft PDF" com.docucraft.pdfstudio --web-dir dist
-
-# 3. Build Web Assets
-npm run build
-
-# 4. Add Android platform & Sync
-npx cap add android
-npx cap sync android
-
-# 5. Open in Android Studio to build APK
-npx cap open android
+npm run build   # type-check + production build
+npm run lint
 ```
+
+PDF engine regression check (runs in a real browser, no extra dependencies): start `npm run dev` and open `http://localhost:5173/e2e/engine-check.html`. It should end with `N/N passed` — it covers merge/split/organize/delete, page numbers & watermarks on rotated pages, signature placement, compression, metadata, password protect/unlock (including owner-password-only PDFs), text extraction, Word `.docx` export/import, document → PDF, PDF text editing (incl. removal of replaced text and the safety fallback), and offline OCR.
 
 ---
 
-## 🔒 100% Privacy Guarantee
-Zero analytics, zero tracking, zero server uploads. All PDF manipulations, image processing, and rendering happen strictly on the client machine.
+## 📦 How to Build the Android APK
+
+The Android project is already set up in `android/`. Capacitor 8 requires **JDK 21**.
+
+```bash
+npm run build
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. You can also open the project in Android Studio with `npx cap open android`.
+
+---
+
+## 🔒 Privacy
+Zero analytics, zero tracking, no account. All PDF and Word processing, image processing, rendering and OCR happen on the device. Network is used only when **you** choose to: the optional AI assistant (sends the text you select to Anthropic, with your own key) and downloading an extra OCR language (from the jsDelivr CDN, once).

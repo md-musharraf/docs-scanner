@@ -1,4 +1,4 @@
-import { get, set, del, keys } from 'idb-keyval';
+import { get, getMany, set, del, delMany, keys } from 'idb-keyval';
 import type { SavedDocumentMetadata, SavedDocument } from '../core/types';
 import { APP_CONFIG } from '../core/constants';
 import { logger } from '../core/logger';
@@ -26,6 +26,7 @@ export async function saveDocumentLocally(
     sizeBytes: doc.sizeBytes,
     pageCount: doc.pageCount,
     thumbnailUrl: doc.thumbnailUrl,
+    category: doc.category,
   };
 
   try {
@@ -53,9 +54,11 @@ export async function getAllSavedDocuments(): Promise<SavedDocumentMetadata[]> {
     const metaKeys = allKeys.filter((k) => typeof k === 'string' && k.startsWith(META_PREFIX));
 
     const docs: SavedDocumentMetadata[] = [];
+    // One transaction for all of them: one get() per document was slow with a big library
+    const items = await getMany<any>(metaKeys);
 
-    for (const key of metaKeys) {
-      const item = await get<any>(key);
+    for (const [i, key] of metaKeys.entries()) {
+      const item = items[i];
       if (item) {
         // Handle legacy format migration where data was stored in the same object
         if (item.data && !allKeys.includes(`${DATA_PREFIX}${item.id}`)) {
@@ -78,6 +81,7 @@ export async function getAllSavedDocuments(): Promise<SavedDocumentMetadata[]> {
             sizeBytes: item.sizeBytes,
             pageCount: item.pageCount,
             thumbnailUrl: item.thumbnailUrl,
+            category: item.category,
           });
         }
       }
@@ -152,8 +156,8 @@ export async function downloadFile(
   data: Uint8Array | Blob,
   filename: string,
   mimeType: string = 'application/pdf'
-): Promise<void> {
-  await NativeBridge.saveFile(data, filename, mimeType);
+): Promise<{ success: boolean; path?: string; message?: string }> {
+  return NativeBridge.saveFile(data, filename, mimeType);
 }
 
 /**
@@ -165,4 +169,32 @@ export async function shareDocument(
   title: string = 'PDF Document'
 ): Promise<boolean> {
   return await NativeBridge.shareFile(data, filename, title);
+}
+
+/**
+ * Delete every saved document (metadata + binary payload) from IndexedDB
+ */
+export async function clearAllDocuments(): Promise<number> {
+  const allKeys = await keys();
+  const docKeys = allKeys.filter(
+    (k) => typeof k === 'string' && (k.startsWith(META_PREFIX) || k.startsWith(DATA_PREFIX))
+  );
+  await delMany(docKeys);
+  logger.info('Storage', `Cleared ${docKeys.length} library entries`);
+  return docKeys.filter((k) => (k as string).startsWith(META_PREFIX)).length;
+}
+
+/**
+ * Best-effort device storage quota estimate (bytes)
+ */
+export async function getStorageEstimate(): Promise<{ usage: number; quota: number } | null> {
+  try {
+    if (navigator.storage?.estimate) {
+      const est = await navigator.storage.estimate();
+      return { usage: est.usage || 0, quota: est.quota || 0 };
+    }
+  } catch (err) {
+    logger.warn('Storage', 'Storage estimate unavailable', err);
+  }
+  return null;
 }

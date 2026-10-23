@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Image as ImageIcon, Download, Archive, Eye } from 'lucide-react';
 import JSZip from 'jszip';
 import { FileDropzone } from '../common/FileDropzone';
@@ -10,6 +10,7 @@ import { downloadFile } from '../../lib/storage';
 import { triggerCelebration, triggerHaptic } from '../../utils/formatters';
 import { dataUrlToBlob } from '../../utils/fileUtils';
 import { useToast } from '../../hooks/useToast';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { logger } from '../../core/logger';
 
 export const PdfToImageTool: React.FC = () => {
@@ -23,21 +24,31 @@ export const PdfToImageTool: React.FC = () => {
   const [isZipping, setIsZipping] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
+  const closePreview = useCallback(() => setPreviewImage(null), []);
+  useEscapeKey(!!previewImage, closePreview);
+
+  // Only the latest render may update the gallery (format/quality can change mid-render)
+  const runRef = useRef(0);
   const processPdfToImages = async (pdfFile: File, currentScale: number, imgFormat: 'jpeg' | 'png' = 'jpeg') => {
+    const run = ++runRef.current;
     setIsRendering(true);
     try {
       const buffer = await pdfFile.arrayBuffer();
       const pages = await renderAllPdfPages(buffer, currentScale, (current, total) => {
-        setProgress({ current, total });
+        if (run === runRef.current) setProgress({ current, total });
       }, imgFormat);
+      if (run !== runRef.current) return;
       setRenderedPages(pages);
       showToast(`Converted ${pages.length} pages to images!`, 'success');
       triggerCelebration(50);
     } catch (err) {
+      if (run !== runRef.current) return;
       logger.error('PdfToImageTool', 'Error converting PDF to images', err);
-      showToast('Failed to convert PDF to images. Please check the file.', 'error');
+      showToast('Could not open this PDF. It may be damaged.', 'error');
+      setFile(null);
+      setRenderedPages([]);
     } finally {
-      setIsRendering(false);
+      if (run === runRef.current) setIsRendering(false);
     }
   };
 
@@ -73,8 +84,11 @@ export const PdfToImageTool: React.FC = () => {
 
     try {
       const blob = dataUrlToBlob(page.dataUrl);
-      await downloadFile(blob, filename, `image/${format}`);
-      showToast(`Saved ${filename}`, 'success');
+      const saveResult = await downloadFile(blob, filename, `image/${format}`);
+      showToast(
+        saveResult.success ? saveResult.message || `Saved ${filename}` : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
     } catch (err) {
       logger.error('PdfToImageTool', 'Error downloading image', err);
       showToast('Download failed', 'error');
@@ -95,8 +109,11 @@ export const PdfToImageTool: React.FC = () => {
       }
 
       const zipBlob = await zip.generateAsync({ type: 'blob' });
-      await downloadFile(zipBlob, `${baseName}_images.zip`, 'application/zip');
-      showToast('ZIP archive saved!', 'success');
+      const saveResult = await downloadFile(zipBlob, `${baseName}_images.zip`, 'application/zip');
+      showToast(
+        saveResult.success ? saveResult.message || 'ZIP archive saved!' : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
       triggerCelebration();
     } catch (err) {
       logger.error('PdfToImageTool', 'ZIP error', err);
@@ -259,8 +276,11 @@ export const PdfToImageTool: React.FC = () => {
       {/* Image Full Size Modal */}
       {previewImage && (
         <div
-          onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Page image preview"
+          onClick={closePreview}
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer animate-in fade-in"
         >
           <div className="relative max-w-4xl max-h-[90vh] overflow-auto rounded-2xl bg-white p-2">
             <img src={previewImage} alt="Preview" className="w-full h-auto max-h-[85vh] object-contain" />

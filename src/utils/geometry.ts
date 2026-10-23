@@ -296,13 +296,47 @@ export function disposeCanvas(canvas: HTMLCanvasElement | null | undefined): voi
   }
 }
 
+type Vec3 = [number, number, number];
+const det3 = (a: Vec3, b: Vec3, c: Vec3) =>
+  a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+
 /**
- * Estimate realistic perspective dimensions for a quadrilateral,
- * avoiding distortion from angular perspective foreshortening.
+ * True width/height of the rectangle photographed as `quad` (Zhang & He, "Whiteboard scanning
+ * and image enhancement", 2007), taking the camera axis through the photo's centre. The focal
+ * length comes from the two vanishing points when both are well defined, otherwise a typical
+ * phone main camera is assumed. NaN for degenerate quads.
+ */
+export function pageAspectRatio(quad: CornerQuad, imageWidth: number, imageHeight: number): number {
+  const L = Math.max(imageWidth, imageHeight);
+  const h = (p: Point): Vec3 => [p.x - imageWidth / 2, p.y - imageHeight / 2, 1];
+  const m1 = h(quad.topLeft);
+  const m2 = h(quad.topRight);
+  const m3 = h(quad.bottomLeft);
+  const m4 = h(quad.bottomRight);
+  const k2 = det3(m1, m4, m3) / det3(m2, m4, m3);
+  const k3 = det3(m1, m4, m2) / det3(m3, m4, m2);
+  // Directions of the top and left sides in camera space
+  const n2 = m2.map((v, i) => k2 * v - m1[i]);
+  const n3 = m3.map((v, i) => k3 * v - m1[i]);
+
+  // ponytail: 0.8 x long side ~ a 26 mm-equivalent lens; zoomed shots are under-corrected
+  let f2 = (0.8 * L) ** 2;
+  const strong = (n: number[]) => Math.abs(n[2]) * L > 0.1 * Math.hypot(n[0], n[1]);
+  const f2Est = -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2]);
+  if (strong(n2) && strong(n3) && f2Est > (0.45 * L) ** 2 && f2Est < (2 * L) ** 2) f2 = f2Est;
+
+  return Math.sqrt(((n2[0] ** 2 + n2[1] ** 2) / f2 + n2[2] ** 2) / ((n3[0] ** 2 + n3[1] ** 2) / f2 + n3[2] ** 2));
+}
+
+/**
+ * Output size for flattening a quad. Given the photo's size, the page's real proportions are
+ * restored, so a page shot at an angle doesn't come out squashed; otherwise the longest
+ * measured edges are used.
  */
 export function estimatePerspectiveDimensions(
   quad: CornerQuad,
-  maxDim: number = 2560
+  maxDim: number = 2560,
+  imageSize?: { width: number; height: number }
 ): { width: number; height: number } {
   const { topLeft, topRight, bottomRight, bottomLeft } = quad;
 
@@ -312,8 +346,16 @@ export function estimatePerspectiveDimensions(
   const rightH = euclideanDistance(topRight, bottomRight);
 
   // Maximum measured widths and heights
-  let targetWidth = Math.max(120, Math.round(Math.max(topW, botW)));
-  let targetHeight = Math.max(120, Math.round(Math.max(leftH, rightH)));
+  let w = Math.max(topW, botW);
+  let h = Math.max(leftH, rightH);
+  const ratio = imageSize ? pageAspectRatio(quad, imageSize.width, imageSize.height) : NaN;
+  if (Number.isFinite(ratio) && ratio > 0) {
+    // Keep the measured resolution along one side and restore the other
+    if (ratio < w / h) h = w / ratio;
+    else w = h * ratio;
+  }
+  let targetWidth = Math.max(120, Math.round(w));
+  let targetHeight = Math.max(120, Math.round(h));
 
   // Bound maximum dimensions to avoid memory overload on mobile
   if (targetWidth > maxDim || targetHeight > maxDim) {

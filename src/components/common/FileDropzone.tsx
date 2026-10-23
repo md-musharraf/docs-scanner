@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { UploadCloud, FilePlus, Image as ImageIcon } from 'lucide-react';
 import { triggerHaptic } from '../../utils/formatters';
+import { usePdfUnlocker } from '../../hooks/usePdfUnlocker';
+import { takeQueuedFiles } from '../../services/incomingFiles';
 
 interface FileDropzoneProps {
   onFilesSelected: (files: File[]) => void;
@@ -9,6 +11,8 @@ interface FileDropzoneProps {
   title: string;
   subtitle?: string;
   icon?: 'pdf' | 'image';
+  /** Ask for passwords of locked PDFs and pass decrypted copies on (default true) */
+  autoUnlock?: boolean;
 }
 
 export const FileDropzone: React.FC<FileDropzoneProps> = ({
@@ -18,9 +22,27 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   title,
   subtitle = 'Drag & drop your files here or tap to browse',
   icon = 'pdf',
+  autoUnlock = true,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const { unlockFiles, promptElement } = usePdfUnlocker();
+
+  // Locked PDFs are unlocked (after asking for the password) before any tool sees them
+  const deliver = async (files: File[]) => {
+    const ready = autoUnlock && accept.includes('pdf') ? await unlockFiles(files) : files;
+    if (ready.length > 0) onFilesSelected(ready);
+  };
+
+  // Files shared/opened from another app are waiting for this tool: load them straight away
+  const deliverRef = useRef(deliver);
+  useEffect(() => {
+    deliverRef.current = deliver;
+  });
+  useEffect(() => {
+    const queued = takeQueuedFiles(accept, multiple);
+    if (queued.length > 0) deliverRef.current(queued);
+  }, [accept, multiple]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -36,8 +58,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     setIsDragging(false);
     triggerHaptic(20);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const filesArray = Array.from(e.dataTransfer.files);
-      onFilesSelected(filesArray);
+      deliver(Array.from(e.dataTransfer.files));
     }
   };
 
@@ -45,12 +66,14 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     if (e.target.files && e.target.files.length > 0) {
       triggerHaptic(20);
       const filesArray = Array.from(e.target.files);
-      onFilesSelected(filesArray);
       e.target.value = '';
+      deliver(filesArray);
     }
   };
 
   return (
+    <>
+    {promptElement}
     <div
       role="button"
       tabIndex={0}
@@ -106,6 +129,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };
 

@@ -3,6 +3,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { logger } from '../core/logger';
 import { blobToBase64, uint8ArrayToBase64, bufferToBlob } from '../utils/fileUtils';
+import { sanitizeFilename } from '../utils/formatters';
 
 /**
  * Native Bridge Service for cross-platform file saving, sharing, and native features
@@ -24,6 +25,8 @@ export class NativeBridge {
     filename: string,
     mimeType: string = 'application/pdf'
   ): Promise<{ success: boolean; path?: string; message?: string }> {
+    // Names can come from other apps (shared files): never let one reach outside the folder
+    filename = sanitizeFilename(filename);
     logger.info('NativeBridge', `Saving file: ${filename} (Platform: ${this.getPlatform()})`);
 
     try {
@@ -57,7 +60,10 @@ export class NativeBridge {
       }
     } catch (err) {
       logger.error('NativeBridge', 'Error saving file', err);
-      // Fallback to web download if native fails
+      // Anchor downloads do nothing inside the Android WebView, so report the failure honestly
+      if (this.isNative()) {
+        return { success: false, message: 'Could not save to Documents' };
+      }
       try {
         const blob = data instanceof Blob ? data : bufferToBlob(data, mimeType);
         const url = URL.createObjectURL(blob);
@@ -81,8 +87,10 @@ export class NativeBridge {
   static async shareFile(
     data: Uint8Array | Blob,
     filename: string,
-    title: string = 'Document'
+    title: string = 'Document',
+    mimeType: string = 'application/pdf'
   ): Promise<boolean> {
+    filename = sanitizeFilename(filename);
     try {
       if (this.isNative()) {
         const base64Data = data instanceof Blob ? await blobToBase64(data) : uint8ArrayToBase64(data);
@@ -102,8 +110,8 @@ export class NativeBridge {
         });
         return true;
       } else if (navigator.share) {
-        const blob = data instanceof Blob ? data : bufferToBlob(data, 'application/pdf');
-        const file = new File([blob], filename, { type: 'application/pdf' });
+        const blob = data instanceof Blob ? data : bufferToBlob(data, mimeType);
+        const file = new File([blob], filename, { type: mimeType });
         await navigator.share({
           files: [file],
           title,

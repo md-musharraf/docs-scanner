@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   FolderArchive,
   Trash2,
@@ -17,13 +17,18 @@ import {
   CheckSquare,
   Square,
   Merge,
+  FileUp,
+  Wand2,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { ToolHeader } from '../common/ToolHeader';
 import { deleteDocument, downloadFile, shareDocument, getDocumentData, renameDocument, saveDocumentLocally } from '../../lib/storage';
 import { mergePDFs } from '../../lib/pdfEngine';
+import { getPdfPageCount } from '../../lib/pdfRenderer';
+import { generateDocumentThumbnail } from '../../utils/fileUtils';
 import type { SavedDocumentMetadata, DocumentCategory } from '../../core/types';
 import { PdfViewerModal } from '../common/PdfViewerModal';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { formatFileSize, formatDate, triggerHaptic, sanitizeFilename, triggerCelebration, ensurePdfExtension } from '../../utils/formatters';
 import { useToast } from '../../hooks/useToast';
 import { logger } from '../../core/logger';
@@ -31,11 +36,27 @@ import { logger } from '../../core/logger';
 interface SavedDocsViewProps {
   documents: SavedDocumentMetadata[];
   onRefresh: () => void;
+  /** Open a saved document in another tool (sign, compress, protect…) */
+  onOpenInTool?: (doc: SavedDocumentMetadata) => void;
 }
 
 type SortOption = 'newest' | 'oldest' | 'name' | 'size';
 
-export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefresh }) => {
+/** Add a file to the ZIP without overwriting an earlier document with the same name */
+function addUniqueToZip(zip: JSZip, name: string, data: Uint8Array) {
+  let candidate = name;
+  for (let n = 2; zip.file(candidate); n++) candidate = name.replace(/(\.[^.]+)?$/, ` (${n})$1`);
+  zip.file(candidate, data);
+}
+
+interface ConfirmRequest {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}
+
+export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefresh, onOpenInTool }) => {
   const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<DocumentCategory | 'all'>('all');
@@ -48,9 +69,11 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
   const [renamingDocId, setRenamingDocId] = useState<string | null>(null);
   const [renameInput, setRenameInput] = useState('');
 
-  // Multi-select batch mode
+  // Multi-select batch mode (a Set keeps the order documents were tapped in)
   const [selectedDocIds, setSelectedDocIds] = useState<Set<string>>(new Set());
   const [isBatchProcessing, setIsBatchProcessing] = useState(false);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const closeConfirm = useCallback(() => setConfirmRequest(null), []);
 
   // Filter & Sort
   const filtered = documents
@@ -90,25 +113,32 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
     }
   };
 
-  const handleDeleteSelected = async () => {
+  const handleDeleteSelected = () => {
     if (selectedDocIds.size === 0) return;
     triggerHaptic(30);
-    if (window.confirm(`Delete ${selectedDocIds.size} selected documents from offline storage?`)) {
-      setIsBatchProcessing(true);
-      try {
-        for (const id of selectedDocIds) {
-          await deleteDocument(id);
+    const count = selectedDocIds.size;
+    setConfirmRequest({
+      title: `Delete ${count} document${count === 1 ? '' : 's'}?`,
+      message: 'They will be removed from this device. This cannot be undone.',
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        setConfirmRequest(null);
+        setIsBatchProcessing(true);
+        try {
+          for (const id of selectedDocIds) {
+            await deleteDocument(id);
+          }
+          showToast(`Deleted ${count} document${count === 1 ? '' : 's'}`, 'info');
+          setSelectedDocIds(new Set());
+          onRefresh();
+        } catch (err) {
+          logger.error('SavedDocsView', 'Batch delete error', err);
+          showToast('Error deleting selected documents', 'error');
+        } finally {
+          setIsBatchProcessing(false);
         }
-        showToast(`Deleted ${selectedDocIds.size} documents`, 'info');
-        setSelectedDocIds(new Set());
-        onRefresh();
-      } catch (err) {
-        logger.error('SavedDocsView', 'Batch delete error', err);
-        showToast('Error deleting selected documents', 'error');
-      } finally {
-        setIsBatchProcessing(false);
-      }
-    }
+      },
+    });
   };
 
   const handleZipSelected = async () => {
@@ -121,12 +151,15 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
         const doc = documents.find((d) => d.id === id);
         if (doc) {
           const data = await getDocumentData(id);
-          if (data) zip.file(doc.name, data);
+          if (data) addUniqueToZip(zip, doc.name, data);
         }
       }
       const blob = await zip.generateAsync({ type: 'blob' });
-      await downloadFile(blob, `DocuCraft_Selected_${new Date().toISOString().slice(0, 10)}.zip`, 'application/zip');
-      showToast('Selected ZIP downloaded!', 'success');
+      const saveResult = await downloadFile(blob, `DocuCraft_Selected_${new Date().toISOString().slice(0, 10)}.zip`, 'application/zip');
+      showToast(
+        saveResult.success ? saveResult.message || 'Selected ZIP downloaded!' : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
       triggerCelebration();
     } catch (err) {
       logger.error('SavedDocsView', 'Zip selected error', err);
@@ -145,7 +178,10 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
     triggerHaptic(25);
     try {
       const buffers: ArrayBuffer[] = [];
-      const selectedDocs = documents.filter((d) => selectedDocIds.has(d.id));
+      // Merge in the order the documents were tapped
+      const selectedDocs = [...selectedDocIds]
+        .map((id) => documents.find((d) => d.id === id))
+        .filter((d): d is SavedDocumentMetadata => !!d);
       for (const doc of selectedDocs) {
         const data = await getDocumentData(doc.id);
         if (data) {
@@ -173,41 +209,105 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
       onRefresh();
     } catch (err) {
       logger.error('SavedDocsView', 'Merge selected error', err);
-      showToast('Failed to merge selected PDFs', 'error');
+      showToast(
+        (err as Error)?.name === 'WrongPasswordError'
+          ? 'A selected PDF is password-protected — unlock it first'
+          : 'Failed to merge selected PDFs',
+        'error'
+      );
     } finally {
       setIsBatchProcessing(false);
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
+  const handleDelete = (id: string, name: string) => {
     triggerHaptic(30);
-    if (window.confirm(`Delete "${name}" from offline storage?`)) {
-      try {
-        await deleteDocument(id);
-        showToast(`Deleted ${name}`, 'info');
-        onRefresh();
-      } catch (err) {
-        logger.error('SavedDocsView', 'Error deleting document', err);
-        showToast('Error deleting document', 'error');
-      }
-    }
+    setConfirmRequest({
+      title: 'Delete this document?',
+      message: `“${name}” will be removed from this device. This cannot be undone.`,
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        setConfirmRequest(null);
+        try {
+          await deleteDocument(id);
+          setSelectedDocIds((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+          showToast(`Deleted ${name}`, 'info');
+          onRefresh();
+        } catch (err) {
+          logger.error('SavedDocsView', 'Error deleting document', err);
+          showToast('Error deleting document', 'error');
+        }
+      },
+    });
   };
 
-  const handleClearAll = async () => {
-    triggerHaptic(30);
-    if (documents.length === 0) return;
-    if (window.confirm(`Are you sure you want to delete ALL ${documents.length} documents? This cannot be undone.`)) {
+  const [isImporting, setIsImporting] = useState(false);
+
+  // Bring existing PDFs from the phone into the offline library
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    e.target.value = '';
+    if (files.length === 0) return;
+    setIsImporting(true);
+    let imported = 0;
+    for (const file of files) {
       try {
-        for (const doc of documents) {
-          await deleteDocument(doc.id);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let pageCount = 1;
+        try {
+          pageCount = await getPdfPageCount(bytes);
+        } catch {
+          // locked or unusual PDF: keep default page count
         }
-        showToast('All documents deleted', 'info');
-        onRefresh();
+        await saveDocumentLocally({
+          name: ensurePdfExtension(file.name),
+          sizeBytes: bytes.byteLength,
+          pageCount,
+          thumbnailUrl: await generateDocumentThumbnail(bytes, ''),
+          category: 'imported',
+          data: bytes,
+        });
+        imported++;
       } catch (err) {
-        logger.error('SavedDocsView', 'Error clearing library', err);
-        showToast('Error clearing documents', 'error');
+        logger.error('SavedDocsView', `Import failed for ${file.name}`, err);
       }
     }
+    setIsImporting(false);
+    onRefresh();
+    showToast(
+      imported === files.length ? `Imported ${imported} PDF${imported === 1 ? '' : 's'}` : `Imported ${imported} of ${files.length} files`,
+      imported > 0 ? 'success' : 'error'
+    );
+  };
+
+  const handleClearAll = () => {
+    triggerHaptic(30);
+    if (documents.length === 0) return;
+    setConfirmRequest({
+      title: `Delete all ${documents.length} documents?`,
+      message: 'Your whole library will be removed from this device. This cannot be undone.',
+      confirmLabel: 'Delete all',
+      onConfirm: async () => {
+        setConfirmRequest(null);
+        try {
+          for (const doc of documents) {
+            await deleteDocument(doc.id);
+          }
+          setSelectedDocIds(new Set());
+          showToast('All documents deleted', 'info');
+          onRefresh();
+        } catch (err) {
+          logger.error('SavedDocsView', 'Error clearing library', err);
+          showToast('Error clearing documents', 'error');
+        }
+      },
+    });
   };
 
   const handleStartRename = (doc: SavedDocumentMetadata, e: React.MouseEvent) => {
@@ -248,14 +348,15 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
       const zip = new JSZip();
       for (const doc of documents) {
         const data = await getDocumentData(doc.id);
-        if (data) {
-          zip.file(doc.name, data);
-        }
+        if (data) addUniqueToZip(zip, doc.name, data);
       }
 
       const blob = await zip.generateAsync({ type: 'blob' });
-      await downloadFile(blob, `DocuCraft_Library_Backup_${new Date().toISOString().slice(0, 10)}.zip`, 'application/zip');
-      showToast('Library ZIP backup downloaded!', 'success');
+      const saveResult = await downloadFile(blob, `DocuCraft_Library_Backup_${new Date().toISOString().slice(0, 10)}.zip`, 'application/zip');
+      showToast(
+        saveResult.success ? saveResult.message || 'Library ZIP backup downloaded!' : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
     } catch (err) {
       logger.error('SavedDocsView', 'Backup error', err);
       showToast('Error generating library backup', 'error');
@@ -289,8 +390,11 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
     try {
       const data = await getDocumentData(doc.id);
       if (data) {
-        await downloadFile(data, doc.name);
-        showToast(`Saved ${doc.name}`, 'success');
+        const saveResult = await downloadFile(data, doc.name);
+        showToast(
+          saveResult.success ? saveResult.message || `Saved ${doc.name}` : 'Could not save the file',
+          saveResult.success ? 'success' : 'error'
+        );
       } else {
         showToast('Document not found in storage', 'error');
       }
@@ -327,6 +431,14 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
         return <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold">Merged</span>;
       case 'tools':
         return <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 font-semibold">Tool</span>;
+      case 'split':
+        return <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold">Split</span>;
+      case 'convert':
+        return <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30 font-semibold">Converted</span>;
+      case 'imported':
+        return <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold">Imported</span>;
+      case 'sign':
+        return <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 font-semibold">Signed</span>;
       default:
         return <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-semibold">PDF</span>;
     }
@@ -338,12 +450,21 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
       <ToolHeader
         icon={FolderArchive}
         title="Offline Library"
-        subtitle={`${documents.length} documents saved • ${formatFileSize(totalStorageBytes)} on-device`}
+        subtitle={`${documents.length} document${documents.length === 1 ? '' : 's'} saved • ${formatFileSize(totalStorageBytes)} on-device`}
         badge="IndexedDB"
         badgeVariant="blue"
         actionSlot={
-          documents.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <label
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer min-h-[36px] ${isImporting ? 'opacity-60 pointer-events-none' : ''}`}
+              title="Add PDFs from your phone to the library"
+            >
+              <input type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={handleImport} />
+              <FileUp className="w-3.5 h-3.5" />
+              <span>{isImporting ? 'Importing…' : 'Import PDF'}</span>
+            </label>
+          {documents.length > 0 && (
+            <>
               <button
                 type="button"
                 onClick={handleDownloadAllZip}
@@ -364,8 +485,9 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Clear All</span>
               </button>
-            </div>
-          ) : undefined
+            </>
+          )}
+          </div>
         }
       />
 
@@ -379,8 +501,12 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
               { id: 'scan' as const, label: 'Scans', count: documents.filter((d) => d.category === 'scan' || !d.category).length },
               { id: 'compress' as const, label: 'Compressed', count: documents.filter((d) => d.category === 'compress').length },
               { id: 'merge' as const, label: 'Merged', count: documents.filter((d) => d.category === 'merge').length },
+              { id: 'split' as const, label: 'Split', count: documents.filter((d) => d.category === 'split').length },
+              { id: 'convert' as const, label: 'Converted', count: documents.filter((d) => d.category === 'convert').length },
+              { id: 'imported' as const, label: 'Imported', count: documents.filter((d) => d.category === 'imported').length },
+              { id: 'sign' as const, label: 'Signed', count: documents.filter((d) => d.category === 'sign').length },
               { id: 'tools' as const, label: 'Modified', count: documents.filter((d) => d.category === 'tools').length },
-            ].map((cat) => (
+            ].filter((cat) => cat.id === 'all' || cat.count > 0 || cat.id === selectedCategory).map((cat) => (
               <button
                 key={cat.id}
                 type="button"
@@ -554,7 +680,9 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
                   <button
                     type="button"
                     onClick={(e) => toggleSelectDoc(doc.id, e)}
-                    className="p-1 text-slate-500 hover:text-blue-400 cursor-pointer flex-shrink-0"
+                    aria-label={`Select ${doc.name}`}
+                    aria-pressed={isSelected}
+                    className="-m-2 p-3 text-slate-500 hover:text-blue-400 cursor-pointer flex-shrink-0"
                   >
                     {isSelected ? (
                       <CheckSquare className="w-4 h-4 text-blue-400" />
@@ -665,6 +793,17 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
                   </button>
 
                   <div className="flex items-center space-x-1">
+                    {onOpenInTool && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenInTool(doc)}
+                        className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+                        title="Open in a tool"
+                        aria-label={`Open ${doc.name} in a tool`}
+                      >
+                        <Wand2 className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleShare(doc)}
@@ -712,6 +851,16 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
           filename={activePreviewName}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={!!confirmRequest}
+        title={confirmRequest?.title ?? ''}
+        message={confirmRequest?.message ?? ''}
+        confirmLabel={confirmRequest?.confirmLabel}
+        destructive
+        onConfirm={() => confirmRequest?.onConfirm()}
+        onCancel={closeConfirm}
+      />
     </div>
   );
 };

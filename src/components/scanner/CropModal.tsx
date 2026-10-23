@@ -24,6 +24,7 @@ import {
 import { triggerHaptic } from '../../utils/formatters';
 import { applyImageFilter, loadImageElement } from '../../lib/imageFilters';
 import { useToast } from '../../hooks/useToast';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { logger } from '../../core/logger';
 
 interface CropModalProps {
@@ -420,10 +421,12 @@ export const CropModal: React.FC<CropModalProps> = ({
 
   const midpoints = corners ? getQuadMidpoints(corners) : null;
 
+  useEscapeKey(isOpen && !!imageSrc, onClose);
+
   if (!isOpen || !imageSrc) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden">
+    <div role="dialog" aria-modal="true" aria-label="Crop and enhance" className="keep-dark fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden">
       {/* Top Header */}
       <div className="flex items-center justify-between px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-800 bg-slate-900/90 pt-[max(env(safe-area-inset-top),10px)] flex-shrink-0">
         <div className="flex items-center space-x-2 min-w-0">
@@ -433,7 +436,8 @@ export const CropModal: React.FC<CropModalProps> = ({
               triggerHaptic(20);
               onClose();
             }}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer flex-shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
+            aria-label="Close"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer flex-shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>

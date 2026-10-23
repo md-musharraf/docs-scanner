@@ -16,7 +16,8 @@ import {
   LayoutGrid,
   BookOpen,
 } from 'lucide-react';
-import { renderPdfPage, getPdfPageCount, renderAllPdfPages } from '../../lib/pdfRenderer';
+import { openPdf } from '../../lib/pdfRenderer';
+import type { OpenPdf } from '../../lib/pdfRenderer';
 import type { RenderedPage } from '../../core/types';
 import { downloadFile, shareDocument } from '../../lib/storage';
 import { triggerHaptic } from '../../utils/formatters';
@@ -32,22 +33,65 @@ interface PdfViewerModalProps {
 
 type ReadingMode = 'normal' | 'dark' | 'sepia';
 
-export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
+/** Zoom 1 = the whole page fits the screen */
+const MAX_ZOOM = 4;
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(1, Math.round(z * 100) / 100));
+/** Largest canvas side we render; keeps memory sane on phones at high zoom */
+const MAX_RENDER_PX = 4096;
+
+interface ShownPage {
+  url: string;
+  pageNumber: number;
+  rotation: number;
+  /** CSS width it was rendered for, at `zoom` */
+  cssWidth: number;
+  zoom: number;
+}
+
+const touchDistance = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+/** Stable key per document, so opening another file starts the viewer with fresh state */
+const docKeys = new WeakMap<Uint8Array, number>();
+let lastDocKey = 0;
+function keyFor(data: Uint8Array): number {
+  let key = docKeys.get(data);
+  if (key === undefined) {
+    key = ++lastDocKey;
+    docKeys.set(data, key);
+  }
+  return key;
+}
+
+export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({ pdfData, filename, isOpen, onClose }) =>
+  isOpen && pdfData ? <ViewerContent key={keyFor(pdfData)} pdfData={pdfData} filename={filename} onClose={onClose} /> : null;
+
+const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: () => void }> = ({
   pdfData,
   filename,
-  isOpen,
   onClose,
 }) => {
   const { showToast } = useToast();
   const modalRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const docRef = useRef<OpenPdf | null>(null);
+  const renderIdRef = useRef(0);
+
+  const [totalPages, setTotalPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [pageInput, setPageInput] = useState('1');
-  const [scale, setScale] = useState(1.4);
-  const [pageImage, setPageImage] = useState<string | null>(null);
+  // What's typed in the page box; null shows the current page
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [rotationAngle, setRotationAngle] = useState(0);
+  const [shown, setShown] = useState<ShownPage | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [rotationAngle, setRotationAngle] = useState(0);
+  // Re-fit the page when the screen size changes (rotation, split screen)
+  const [fitKey, setFitKey] = useState(0);
+
+  // Live pinch feedback before the sharper re-render lands
+  const [pinchScale, setPinchScale] = useState(1);
+  const pinchRef = useRef<{ dist: number } | null>(null);
+  const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
   // Advanced Reading & Navigation States
   const [readingMode, setReadingMode] = useState<ReadingMode>('normal');
@@ -55,73 +99,114 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   const [thumbnails, setThumbnails] = useState<RenderedPage[]>([]);
   const [loadingThumbnails, setLoadingThumbnails] = useState(false);
 
-  const renderPage = useCallback(
-    async (data: Uint8Array, page: number, currentScale: number) => {
-      setIsLoading(true);
-      try {
-        const rendered = await renderPdfPage(data, page, currentScale);
-        setPageImage(rendered.dataUrl);
-      } catch (err) {
+  // Parse the document once; every page turn renders from this handle
+  useEffect(() => {
+    let cancelled = false;
+    let opened: OpenPdf | null = null;
+    const renders = renderIdRef;
+
+    openPdf(pdfData)
+      .then((doc) => {
+        if (cancelled) {
+          doc.close();
+          return;
+        }
+        opened = doc;
+        docRef.current = doc;
+        setTotalPages(doc.numPages);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        logger.error('PdfViewer', 'Error loading PDF document', err);
+        showToast(
+          (err as Error)?.name === 'PasswordException'
+            ? 'This PDF is password-protected — use Unlock PDF to view it'
+            : 'Could not load PDF document',
+          'error'
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      renders.current++; // drop renders still in flight
+      opened?.close();
+    };
+  }, [pdfData, showToast]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setFitKey((k) => k + 1), 150);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  // Render the current page sized to the screen (sharp on high-DPI phones). Only the newest
+  // request may update the view, so fast taps never leave a stale page on screen.
+  useEffect(() => {
+    const doc = docRef.current;
+    if (!doc || totalPages === 0) return;
+    const id = ++renderIdRef.current;
+    setIsLoading(true);
+
+    (async () => {
+      const size = await doc.pageSize(currentPage);
+      const sideways = rotationAngle % 180 !== 0;
+      const pageW = sideways ? size.height : size.width;
+      const pageH = sideways ? size.width : size.height;
+      const box = viewportRef.current;
+      const availW = Math.max(160, (box?.clientWidth || window.innerWidth) - 16);
+      const availH = Math.max(160, (box?.clientHeight || window.innerHeight) - 16);
+      const cssWidth = Math.min(availW, availH * (pageW / pageH)) * zoom;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const scale = Math.min((cssWidth * dpr) / pageW, MAX_RENDER_PX / Math.max(pageW, pageH));
+      const rendered = await doc.render(currentPage, scale, 'jpeg', rotationAngle);
+      if (id !== renderIdRef.current) return;
+      setShown({ url: rendered.dataUrl, pageNumber: currentPage, rotation: rotationAngle, cssWidth, zoom });
+    })()
+      .catch((err) => {
+        if (id !== renderIdRef.current) return;
         logger.error('PdfViewer', 'Error rendering page', err);
         showToast('Error rendering PDF page', 'error');
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [showToast]
-  );
+      })
+      .finally(() => {
+        if (id === renderIdRef.current) setIsLoading(false);
+      });
+    // showThumbnails: the drawer narrows the viewer, so re-fit when it opens/closes
+  }, [totalPages, currentPage, zoom, rotationAngle, fitKey, showThumbnails, showToast]);
 
+  /** Accepts a page or an updater, so quick repeated taps each move one page */
   const goToPage = useCallback(
-    (page: number) => {
-      if (!pdfData) return;
-      const targetPage = Math.max(1, Math.min(totalPages, page));
+    (page: number | ((current: number) => number)) => {
+      if (totalPages === 0) return;
       triggerHaptic(20);
-      setCurrentPage(targetPage);
-      setPageInput(targetPage.toString());
-      renderPage(pdfData, targetPage, scale);
+      setCurrentPage((current) => Math.max(1, Math.min(totalPages, typeof page === 'function' ? page(current) : page)));
     },
-    [pdfData, totalPages, scale, renderPage]
+    [totalPages]
   );
 
-  const handlePrevPage = useCallback(() => {
-    if (currentPage > 1) {
-      goToPage(currentPage - 1);
-    }
-  }, [currentPage, goToPage]);
-
-  const handleNextPage = useCallback(() => {
-    if (currentPage < totalPages) {
-      goToPage(currentPage + 1);
-    }
-  }, [currentPage, totalPages, goToPage]);
+  const handlePrevPage = useCallback(() => goToPage((p) => p - 1), [goToPage]);
+  const handleNextPage = useCallback(() => goToPage((p) => p + 1), [goToPage]);
 
   const handlePageInputSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseInt(pageInput, 10);
-    if (!isNaN(parsed)) {
-      goToPage(parsed);
-    } else {
-      setPageInput(currentPage.toString());
-    }
+    const parsed = parseInt(pageDraft ?? '', 10);
+    if (!isNaN(parsed)) goToPage(parsed);
+    setPageDraft(null);
   };
 
-  const handleZoomIn = useCallback(() => {
-    if (pdfData) {
-      triggerHaptic(20);
-      const newScale = Math.min(Number((scale + 0.25).toFixed(2)), 3.0);
-      setScale(newScale);
-      renderPage(pdfData, currentPage, newScale);
-    }
-  }, [pdfData, scale, currentPage, renderPage]);
+  const changeZoom = useCallback((next: number) => {
+    triggerHaptic(20);
+    setZoom(clampZoom(next));
+  }, []);
 
-  const handleZoomOut = useCallback(() => {
-    if (pdfData) {
-      triggerHaptic(20);
-      const newScale = Math.max(Number((scale - 0.25).toFixed(2)), 0.6);
-      setScale(newScale);
-      renderPage(pdfData, currentPage, newScale);
-    }
-  }, [pdfData, scale, currentPage, renderPage]);
+  const handleZoomIn = useCallback(() => changeZoom(zoom + 0.25), [changeZoom, zoom]);
+  const handleZoomOut = useCallback(() => changeZoom(zoom - 0.25), [changeZoom, zoom]);
 
   const toggleReadingMode = () => {
     triggerHaptic(20);
@@ -133,57 +218,30 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     const nextState = !showThumbnails;
     setShowThumbnails(nextState);
 
-    if (nextState && pdfData && thumbnails.length === 0) {
-      setLoadingThumbnails(true);
-      try {
-        const rendered = await renderAllPdfPages(pdfData, 0.35);
-        setThumbnails(rendered);
-      } catch (err) {
-        logger.error('PdfViewer', 'Error rendering thumbnails', err);
-      } finally {
-        setLoadingThumbnails(false);
+    const doc = docRef.current;
+    if (!nextState || !doc || thumbnails.length > 0 || loadingThumbnails) return;
+    setLoadingThumbnails(true);
+    try {
+      // Fill the strip page by page so the first previews appear right away
+      for (let i = 1; i <= doc.numPages && docRef.current === doc; i++) {
+        const thumb = await doc.render(i, 0.3);
+        if (docRef.current === doc) setThumbnails((prev) => [...prev, thumb]);
       }
+    } catch (err) {
+      if (docRef.current === doc) logger.error('PdfViewer', 'Error rendering thumbnails', err);
+    } finally {
+      setLoadingThumbnails(false);
     }
   };
 
   useEffect(() => {
-    if (!isOpen || !pdfData) {
-      return;
-    }
-    let isMounted = true;
-
-    getPdfPageCount(pdfData)
-      .then(async (count) => {
-        if (!isMounted) return;
-        setTotalPages(count);
-        setCurrentPage(1);
-        setPageInput('1');
-        setScale(1.4);
-        setRotationAngle(0);
-        setThumbnails([]);
-        setShowThumbnails(false);
-        const rendered = await renderPdfPage(pdfData, 1, 1.4);
-        if (isMounted) {
-          setPageImage(rendered.dataUrl);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          logger.error('PdfViewer', 'Error loading PDF document', err);
-          showToast('Could not load PDF document', 'error');
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isOpen, pdfData, showToast]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      // Arrow/+/- keys belong to the page box while typing in it
+      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
       if (e.key === 'ArrowLeft') handlePrevPage();
       if (e.key === 'ArrowRight') handleNextPage();
       if (e.key === '=' || e.key === '+') handleZoomIn();
@@ -194,26 +252,56 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose, handlePrevPage, handleNextPage, handleZoomIn, handleZoomOut]);
+  }, [onClose, handlePrevPage, handleNextPage, handleZoomIn, handleZoomOut]);
 
-  const handleSetExactScale = (newScale: number) => {
-    if (pdfData) {
-      triggerHaptic(20);
-      setScale(newScale);
-      renderPage(pdfData, currentPage, newScale);
+  // Pinch to zoom, double-tap to zoom, swipe to turn pages (when not zoomed in)
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      pinchRef.current = { dist: touchDistance(e.touches) };
+      swipeRef.current = null;
+    } else if (e.touches.length === 1 && !pinchRef.current) {
+      swipeRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (pinchRef.current && e.touches.length === 2) {
+      setPinchScale(clampZoom((zoom * touchDistance(e.touches)) / pinchRef.current.dist) / zoom);
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (pinchRef.current) {
+      if (e.touches.length < 2) {
+        pinchRef.current = null;
+        const next = clampZoom(zoom * pinchScale);
+        setPinchScale(1);
+        if (next !== zoom) setZoom(next);
+      }
+      return;
+    }
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start || zoom > 1) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 50 && Date.now() - start.t < 600) {
+      if (dx < 0) handleNextPage();
+      else handlePrevPage();
     }
   };
 
   const handleDownload = async () => {
-    if (pdfData) {
-      triggerHaptic(25);
-      await downloadFile(pdfData, filename);
-      showToast(`Saved ${filename}`, 'success');
-    }
+    triggerHaptic(25);
+    const saveResult = await downloadFile(pdfData, filename);
+    showToast(
+      saveResult.success ? saveResult.message || `Saved ${filename}` : 'Could not save the file',
+      saveResult.success ? 'success' : 'error'
+    );
   };
 
   const handleShare = async () => {
-    if (!pdfData) return;
     triggerHaptic(25);
     const shared = await shareDocument(pdfData, filename);
     if (shared) {
@@ -222,10 +310,9 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   };
 
   const handlePrint = () => {
-    if (!pdfData) return;
     triggerHaptic(20);
     try {
-      const blob = new Blob([pdfData as any], { type: 'application/pdf' });
+      const blob = new Blob([pdfData as BlobPart], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const printWindow = window.open(url, '_blank');
       if (printWindow) {
@@ -287,8 +374,6 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     setRotationAngle((prev) => (prev + 90) % 360);
   };
 
-  if (!isOpen || !pdfData) return null;
-
   // Reading mode filter class / styles
   const readingFilterClass =
     readingMode === 'dark'
@@ -297,9 +382,18 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       ? 'sepia contrast-[1.05] brightness-[0.95]'
       : '';
 
+  // Until the sharp render for a new zoom arrives, stretch the current one to the target size
+  const sameView = shown && shown.pageNumber === currentPage && shown.rotation === rotationAngle;
+  const displayWidth = shown ? (sameView ? (shown.cssWidth * zoom) / shown.zoom : shown.cssWidth) : 0;
+  const isStale = !!shown && !sameView;
+  const zoomLabel = `${Math.round(zoom * pinchScale * 100)}%`;
+
   return (
     <div
       ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={filename}
       className="fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden"
     >
       {/* Top Action Bar */}
@@ -311,39 +405,39 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
               triggerHaptic(20);
               onClose();
             }}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center flex-shrink-0"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
             title="Close Preview (Esc)"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
 
           <div className="min-w-0">
             <h3
-              className="text-xs sm:text-sm font-bold text-white truncate max-w-[140px] xs:max-w-[200px] sm:max-w-md"
+              className="text-xs sm:text-sm font-bold text-white truncate max-w-[120px] xs:max-w-[180px] sm:max-w-md"
               title={filename}
             >
               {filename}
             </h3>
-            <div className="flex items-center space-x-2 text-[11px] text-slate-400">
-              <span>{totalPages} {totalPages === 1 ? 'page' : 'pages'}</span>
-              <span>•</span>
-              <span className="text-blue-400 font-mono font-semibold">{Math.round(scale * 100)}%</span>
+            <div className="text-[11px] text-slate-400">
+              {totalPages > 0 ? `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}` : 'Opening…'}
             </div>
           </div>
         </div>
 
         {/* Top Controls Toolbar */}
         <div className="flex items-center space-x-1 sm:space-x-1.5 flex-shrink-0">
-          {/* Thumbnails grid button */}
           <button
             type="button"
             onClick={toggleThumbnails}
-            className={`p-2 rounded-xl border transition-colors cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center ${
+            className={`p-2 rounded-xl border transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center ${
               showThumbnails
                 ? 'bg-blue-600 border-blue-500 text-white shadow-sm'
                 : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title="Page Thumbnails"
+            aria-label="Page thumbnails"
+            aria-pressed={showThumbnails}
           >
             <LayoutGrid className="w-4 h-4" />
           </button>
@@ -352,12 +446,13 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           <button
             type="button"
             onClick={toggleReadingMode}
-            className={`p-2 rounded-xl border transition-colors cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center ${
+            className={`p-2 rounded-xl border transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center ${
               readingMode !== 'normal'
                 ? 'bg-amber-600/25 border-amber-500 text-amber-300 shadow-sm'
                 : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title={`Reading Mode: ${readingMode.toUpperCase()}`}
+            aria-label={`Reading mode: ${readingMode}`}
           >
             {readingMode === 'dark' ? (
               <Moon className="w-4 h-4 text-purple-400" />
@@ -368,209 +463,222 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             )}
           </button>
 
-          {/* Zoom controls */}
-          <div className="hidden sm:flex items-center space-x-0.5 bg-slate-950/80 rounded-xl p-1 border border-slate-800">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-850 cursor-pointer min-w-[28px] min-h-[28px] flex items-center justify-center"
-              title="Zoom Out (-)"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetExactScale(1.0)}
-              className="text-[11px] px-2 py-0.5 text-slate-300 font-mono hover:text-white rounded hover:bg-slate-800 cursor-pointer"
-              title="Reset 100%"
-            >
-              {Math.round(scale * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-850 cursor-pointer min-w-[28px] min-h-[28px] flex items-center justify-center"
-              title="Zoom In (+)"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Quick Rotate view */}
           <button
             type="button"
             onClick={handleRotateView}
-            className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
             title="Rotate View 90°"
+            aria-label="Rotate view"
           >
             <RotateCw className="w-4 h-4" />
           </button>
 
-          {/* Print button on desktop */}
           <button
             type="button"
             onClick={handlePrint}
-            className="hidden xs:flex p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[36px] min-h-[36px] items-center justify-center"
+            className="hidden xs:flex p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] items-center justify-center"
             title="Print PDF"
+            aria-label="Print"
           >
             <Printer className="w-4 h-4" />
           </button>
 
-          {/* Fullscreen toggle */}
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="hidden sm:flex p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[36px] min-h-[36px] items-center justify-center"
+            className="hidden sm:flex p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] items-center justify-center"
             title="Toggle Fullscreen"
+            aria-label="Toggle fullscreen"
           >
             {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
           </button>
 
-          {/* Share */}
           <button
             type="button"
             onClick={handleShare}
-            className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
             title="Share Document"
+            aria-label="Share"
           >
             <Share2 className="w-4 h-4" />
           </button>
 
-          {/* Download button */}
           <button
             type="button"
             onClick={handleDownload}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[36px]"
+            aria-label="Save PDF"
+            className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[40px]"
           >
             <Download className="w-4 h-4" />
-            <span className="hidden xs:inline">Save PDF</span>
+            <span className="hidden sm:inline">Save PDF</span>
           </button>
         </div>
       </div>
 
       {/* Main Body with optional Thumbnail Drawer */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Thumbnails Sidebar Drawer */}
         {showThumbnails && (
-          <div className="w-48 sm:w-56 bg-slate-900/95 border-r border-slate-800 overflow-y-auto p-3 space-y-3 flex-shrink-0 z-10 animate-in slide-in-from-left duration-200">
+          <div className="w-40 sm:w-56 bg-slate-900/95 border-r border-slate-800 overflow-y-auto p-3 space-y-3 flex-shrink-0 z-10 animate-in slide-in-from-left duration-200">
             <div className="flex items-center justify-between pb-1 border-b border-slate-800">
               <span className="text-xs font-bold text-slate-300">Pages ({totalPages})</span>
               <button
                 type="button"
                 onClick={() => setShowThumbnails(false)}
                 className="text-slate-400 hover:text-white text-xs p-1"
+                aria-label="Close thumbnails"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {loadingThumbnails ? (
-              <div className="py-8 text-center space-y-2">
-                <div className="w-6 h-6 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin mx-auto"></div>
-                <p className="text-[11px] text-slate-400">Loading previews...</p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {thumbnails.map((t) => (
-                  <button
-                    key={t.pageNumber}
-                    type="button"
-                    onClick={() => {
-                      goToPage(t.pageNumber);
-                    }}
-                    className={`w-full text-left rounded-xl p-1.5 border transition-all cursor-pointer flex flex-col space-y-1 ${
-                      currentPage === t.pageNumber
-                        ? 'bg-blue-600/20 border-blue-500 shadow-sm'
-                        : 'bg-slate-950 border-slate-800/80 hover:border-slate-700'
+            <div className="space-y-2.5">
+              {thumbnails.map((t) => (
+                <button
+                  key={t.pageNumber}
+                  type="button"
+                  onClick={() => goToPage(t.pageNumber)}
+                  aria-current={currentPage === t.pageNumber ? 'page' : undefined}
+                  className={`w-full text-left rounded-xl p-1.5 border transition-all cursor-pointer flex flex-col space-y-1 ${
+                    currentPage === t.pageNumber
+                      ? 'bg-blue-600/20 border-blue-500 shadow-sm'
+                      : 'bg-slate-950 border-slate-800/80 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="aspect-[3/4] bg-white rounded-lg overflow-hidden relative">
+                    <img
+                      src={t.dataUrl}
+                      alt={`Page ${t.pageNumber}`}
+                      className={`w-full h-full object-contain ${readingFilterClass}`}
+                    />
+                  </div>
+                  <span
+                    className={`text-[10px] text-center font-bold block ${
+                      currentPage === t.pageNumber ? 'text-blue-400' : 'text-slate-400'
                     }`}
                   >
-                    <div className="aspect-[3/4] bg-white rounded-lg overflow-hidden relative">
-                      <img
-                        src={t.dataUrl}
-                        alt={`Page ${t.pageNumber}`}
-                        className={`w-full h-full object-contain ${readingFilterClass}`}
-                      />
-                    </div>
-                    <span
-                      className={`text-[10px] text-center font-bold block ${
-                        currentPage === t.pageNumber ? 'text-blue-400' : 'text-slate-400'
-                      }`}
-                    >
-                      Page {t.pageNumber}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+                    Page {t.pageNumber}
+                  </span>
+                </button>
+              ))}
+              {loadingThumbnails && (
+                <div className="py-4 text-center">
+                  <div className="w-6 h-6 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin mx-auto"></div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Main Canvas Viewer */}
-        <div className="flex-1 overflow-auto p-2 sm:p-4 flex items-center justify-center relative select-none touch-pan-x touch-pan-y">
-          {isLoading ? (
-            <div className="flex flex-col items-center space-y-3">
-              <div className="w-10 h-10 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin"></div>
-              <p className="text-xs sm:text-sm text-slate-400 font-medium">
-                Rendering page {currentPage} of {totalPages}...
-              </p>
-            </div>
-          ) : pageImage ? (
+        {/* Main Viewer. Children center with m-auto (not justify-center) so a zoomed page can scroll to every edge */}
+        <div
+          ref={viewportRef}
+          className="flex-1 overflow-auto p-2 sm:p-4 flex select-none touch-pan-x touch-pan-y overscroll-contain"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          onDoubleClick={() => changeZoom(zoom > 1 ? 1 : 2)}
+        >
+          {shown ? (
             <div
-              className={`relative shadow-2xl rounded-xl overflow-hidden border border-slate-800 bg-white transition-transform duration-200 inline-block ${readingFilterClass}`}
-              style={{ transform: `rotate(${rotationAngle}deg)` }}
+              className={`relative m-auto shadow-2xl rounded-lg overflow-hidden bg-white flex-shrink-0 ${readingFilterClass}`}
+              style={{
+                width: displayWidth,
+                transform: pinchScale !== 1 ? `scale(${pinchScale})` : undefined,
+                transformOrigin: 'center',
+              }}
             >
               <img
-                src={pageImage}
-                alt={`Page ${currentPage}`}
-                className={`object-contain select-none block ${
-                  scale <= 1.4 ? 'max-w-full max-h-[72vh]' : ''
-                }`}
-                style={scale > 1.4 ? { width: 'auto', height: 'auto' } : undefined}
+                src={shown.url}
+                alt={`Page ${shown.pageNumber}`}
+                className={`block w-full h-auto select-none transition-opacity duration-150 ${isStale ? 'opacity-40' : ''}`}
+                draggable={false}
               />
             </div>
-          ) : null}
+          ) : (
+            <div className="m-auto flex flex-col items-center space-y-3">
+              <div className="w-10 h-10 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin"></div>
+              <p className="text-xs sm:text-sm text-slate-400 font-medium">Opening document…</p>
+            </div>
+          )}
+          {isLoading && shown && (
+            <div className="absolute top-3 right-3 w-6 h-6 border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin pointer-events-none" aria-hidden="true" />
+          )}
         </div>
       </div>
 
-      {/* Bottom Paging Toolbar */}
-      <div className="p-2.5 sm:p-3 border-t border-slate-800 bg-slate-900/95 backdrop-blur-md flex items-center justify-between sm:justify-center sm:space-x-6 pb-[max(env(safe-area-inset-bottom),10px)] flex-shrink-0">
+      {/* Bottom Paging & Zoom Toolbar */}
+      <div className="px-2.5 py-2 sm:p-3 border-t border-slate-800 bg-slate-900/95 backdrop-blur-md flex items-center justify-between sm:justify-center gap-1 xs:gap-2 sm:gap-6 pb-[max(env(safe-area-inset-bottom),10px)] flex-shrink-0">
         <button
           type="button"
           onClick={handlePrevPage}
           disabled={currentPage <= 1}
-          className="flex items-center space-x-1 px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer min-h-[36px]"
+          aria-label="Previous page"
+          className="flex items-center justify-center space-x-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer min-h-[40px] min-w-[40px]"
         >
           <ChevronLeft className="w-4 h-4" />
-          <span>Prev</span>
+          <span className="hidden sm:inline">Prev</span>
         </button>
+
+        <div className="flex items-center bg-slate-950/80 rounded-xl p-0.5 border border-slate-800">
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            disabled={zoom <= 1}
+            className="rounded-lg text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+            title="Zoom Out (-)"
+            aria-label="Zoom out"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => changeZoom(1)}
+            className="text-[11px] w-11 text-slate-300 font-mono hover:text-white cursor-pointer min-h-[36px]"
+            title="Fit page"
+            aria-label={`Zoom ${zoomLabel}, tap to fit page`}
+          >
+            {zoomLabel}
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            disabled={zoom >= MAX_ZOOM}
+            className="rounded-lg text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+            title="Zoom In (+)"
+            aria-label="Zoom in"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Direct Page Jump Form */}
         <form onSubmit={handlePageInputSubmit} className="flex items-center space-x-1.5">
-          <span className="text-xs text-slate-400">Page</span>
           <input
             type="number"
+            inputMode="numeric"
             min="1"
-            max={totalPages}
-            value={pageInput}
-            onChange={(e) => setPageInput(e.target.value)}
+            max={totalPages || 1}
+            value={pageDraft ?? String(currentPage)}
+            onChange={(e) => setPageDraft(e.target.value)}
             onBlur={handlePageInputSubmit}
-            className="w-14 bg-slate-950 border border-slate-800 text-center text-xs sm:text-sm font-bold text-white py-1 rounded-lg focus:outline-none focus:border-blue-500 font-mono min-h-[32px]"
+            aria-label="Page number"
+            className="w-12 bg-slate-950 border border-slate-800 text-center text-xs sm:text-sm font-bold text-white py-1 rounded-lg focus:outline-none focus:border-blue-500 font-mono min-h-[36px]"
           />
-          <span className="text-xs text-slate-400 font-semibold">of {totalPages}</span>
+          <span className="text-xs text-slate-400 font-semibold whitespace-nowrap">/ {totalPages || '–'}</span>
         </form>
 
         <button
           type="button"
           onClick={handleNextPage}
           disabled={currentPage >= totalPages}
-          className="flex items-center space-x-1 px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer min-h-[36px]"
+          aria-label="Next page"
+          className="flex items-center justify-center space-x-1 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer min-h-[40px] min-w-[40px]"
         >
-          <span>Next</span>
+          <span className="hidden sm:inline">Next</span>
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
     </div>
   );
 };
-
-

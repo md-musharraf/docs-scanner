@@ -116,6 +116,7 @@ export const MergePdfTool: React.FC<MergePdfToolProps> = ({ onDocumentSaved }) =
         sizeBytes: mergedBytes.byteLength,
         pageCount: totalPages,
         thumbnailUrl: thumbnail,
+        category: 'merge',
         data: mergedBytes,
       });
 

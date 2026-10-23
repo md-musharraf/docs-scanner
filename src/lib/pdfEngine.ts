@@ -1,4 +1,5 @@
 import { PDFDocument, rgb, degrees, StandardFonts, PageSizes } from 'pdf-lib';
+import type { PDFPage } from 'pdf-lib';
 import type {
   ImageToPdfOptions,
   WatermarkOptions,
@@ -12,6 +13,41 @@ import { renderAllPdfPages } from './pdfRenderer';
 export type { ImageToPdfOptions, WatermarkOptions, PageNumberOptions, PdfMetadataOptions, PdfCompressionOptions };
 
 /**
+ * Load a PDF to edit. PDFs with only an owner password (bank statements, e-bills — they open
+ * without a password everywhere) are decrypted first; otherwise their pages would come out
+ * blank. Truly locked PDFs throw WrongPasswordError.
+ */
+export async function loadPdfForEditing(bytes: ArrayBuffer | Uint8Array): Promise<PDFDocument> {
+  // updateMetadata: false keeps the document's own Creator/Producer instead of stamping "pdf-lib"
+  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  if (!doc.isEncrypted) return doc;
+  const { unlockPDF } = await import('./pdfSecurity');
+  return PDFDocument.load(await unlockPDF(bytes, ''), { updateMetadata: false });
+}
+
+/**
+ * The page as the reader sees it (/Rotate applied, origin bottom-left of the visible box).
+ * `toPdf` maps a point from that view into PDF user space; draw with `rotate` so text and
+ * images come out upright on rotated pages too.
+ */
+export function visualFrame(page: PDFPage) {
+  const { x: ox, y: oy, width: W, height: H } = page.getCropBox();
+  const rot = ((page.getRotation().angle % 360) + 360) % 360;
+  const sideways = rot === 90 || rot === 270;
+  return {
+    width: sideways ? H : W,
+    height: sideways ? W : H,
+    rotate: degrees(rot),
+    toPdf(vx: number, vy: number) {
+      if (rot === 90) return { x: ox + W - vy, y: oy + vx };
+      if (rot === 180) return { x: ox + W - vx, y: oy + H - vy };
+      if (rot === 270) return { x: ox + vy, y: oy + H - vx };
+      return { x: ox + vx, y: oy + vy };
+    },
+  };
+}
+
+/**
  * Merge multiple PDF byte buffers into a single PDF
  */
 export async function mergePDFs(pdfBuffers: ArrayBuffer[]): Promise<Uint8Array> {
@@ -20,7 +56,7 @@ export async function mergePDFs(pdfBuffers: ArrayBuffer[]): Promise<Uint8Array> 
     const mergedPdf = await PDFDocument.create();
 
     for (const buffer of pdfBuffers) {
-      const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
+      const pdf = await loadPdfForEditing(buffer);
       const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
       copiedPages.forEach((page) => mergedPdf.addPage(page));
     }
@@ -41,7 +77,7 @@ export async function mergePDFs(pdfBuffers: ArrayBuffer[]): Promise<Uint8Array> 
 export async function splitPDF(pdfBuffer: ArrayBuffer, pageIndices: number[]): Promise<Uint8Array> {
   logger.time('SplitPDF');
   try {
-    const sourcePdf = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const sourcePdf = await loadPdfForEditing(pdfBuffer);
     const newPdf = await PDFDocument.create();
 
     const totalPages = sourcePdf.getPageCount();
@@ -74,7 +110,7 @@ export async function reorganizePDFPages(
 ): Promise<Uint8Array> {
   logger.time('ReorganizePDFPages');
   try {
-    const sourcePdf = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const sourcePdf = await loadPdfForEditing(pdfBuffer);
     const newPdf = await PDFDocument.create();
     const totalPages = sourcePdf.getPageCount();
 
@@ -106,7 +142,7 @@ export async function reorganizePDFPages(
  * pdf-lib only supports JPEG and PNG embedding, so WebP, GIF, BMP,
  * HEIC, etc. must be converted before passing to embedJpg/embedPng.
  */
-async function ensureJpegOrPngDataUrl(dataUrl: string): Promise<string> {
+export async function ensureJpegOrPngDataUrl(dataUrl: string): Promise<string> {
   if (dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) {
     return dataUrl;
   }
@@ -234,7 +270,7 @@ export async function rotatePDFPages(
 ): Promise<Uint8Array> {
   logger.time('RotatePDF');
   try {
-    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
     const pages = pdfDoc.getPages();
 
     for (const [indexStr, angle] of Object.entries(rotationMap)) {
@@ -263,7 +299,7 @@ export async function addWatermarkToPDF(
 ): Promise<Uint8Array> {
   logger.time('WatermarkPDF');
   try {
-    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
     const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const pages = pdfDoc.getPages();
 
@@ -272,20 +308,20 @@ export async function addWatermarkToPDF(
     const color = options.color
       ? rgb(options.color.r, options.color.g, options.color.b)
       : rgb(0.5, 0.5, 0.5);
-    const angle = degrees(options.angle !== undefined ? options.angle : -45);
+    const angleDeg = options.angle !== undefined ? options.angle : -45;
+    const angleRad = (angleDeg * Math.PI) / 180;
+    const cosA = Math.cos(angleRad);
+    const sinA = Math.sin(angleRad);
+    const textWidth = font.widthOfTextAtSize(options.text, fontSize);
+    const textHeight = font.heightAtSize(fontSize);
 
     for (const page of pages) {
-      const { width, height } = page.getSize();
-      const textWidth = font.widthOfTextAtSize(options.text, fontSize);
-      const textHeight = font.heightAtSize(fontSize);
-      // Calculate center position accounting for rotation
-      const angleRad = ((options.angle !== undefined ? options.angle : -45) * Math.PI) / 180;
-      const cosA = Math.cos(angleRad);
-      const sinA = Math.sin(angleRad);
-      const cx = width / 2;
-      const cy = height / 2;
-      const x = cx - (textWidth * cosA - textHeight * sinA) / 2;
-      const y = cy - (textWidth * sinA + textHeight * cosA) / 2;
+      const view = visualFrame(page);
+      // Start point that centers the rotated text on the visible page
+      const { x, y } = view.toPdf(
+        view.width / 2 - (textWidth * cosA - textHeight * sinA) / 2,
+        view.height / 2 - (textWidth * sinA + textHeight * cosA) / 2
+      );
 
       page.drawText(options.text, {
         x,
@@ -294,7 +330,7 @@ export async function addWatermarkToPDF(
         font,
         color,
         opacity,
-        rotate: angle,
+        rotate: degrees(angleDeg + view.rotate.angle),
       });
     }
 
@@ -316,7 +352,7 @@ export async function addPageNumbersToPDF(
 ): Promise<Uint8Array> {
   logger.time('AddPageNumbers');
   try {
-    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const pages = pdfDoc.getPages();
     const totalPages = pages.length;
@@ -331,7 +367,8 @@ export async function addPageNumbersToPDF(
     for (let i = 0; i < totalPages; i++) {
       const pageNum = i + startPage;
       const page = pages[i];
-      const { width, height } = page.getSize();
+      const view = visualFrame(page);
+      const { width, height } = view;
 
       let text = `${pageNum}`;
       if (options.format === 'page_of_total') {
@@ -363,12 +400,12 @@ export async function addPageNumbersToPDF(
       }
 
       page.drawText(text, {
-        x,
-        y,
+        ...view.toPdf(x, y),
         size: fontSize,
         font,
         color,
         opacity,
+        rotate: view.rotate,
       });
     }
 
@@ -386,12 +423,12 @@ export async function addPageNumbersToPDF(
  */
 export async function getPDFMetadata(pdfBuffer: ArrayBuffer): Promise<PdfMetadataOptions> {
   try {
-    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
     return {
       title: pdfDoc.getTitle() || '',
       author: pdfDoc.getAuthor() || '',
       subject: pdfDoc.getSubject() || '',
-      keywords: pdfDoc.getKeywords() ? pdfDoc.getKeywords()!.split(';') : [],
+      keywords: (pdfDoc.getKeywords() || '').split(/[;,]/).map((k) => k.trim()).filter(Boolean),
       creator: pdfDoc.getCreator() || '',
     };
   } catch (err) {
@@ -409,11 +446,12 @@ export async function updatePDFMetadata(
 ): Promise<Uint8Array> {
   logger.time('UpdateMetadata');
   try {
-    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
     if (metadata.title !== undefined) pdfDoc.setTitle(metadata.title);
     if (metadata.author !== undefined) pdfDoc.setAuthor(metadata.author);
     if (metadata.subject !== undefined) pdfDoc.setSubject(metadata.subject);
-    if (metadata.keywords !== undefined) pdfDoc.setKeywords(metadata.keywords);
+    // pdf-lib joins keywords with spaces, which merges multi-word keywords; keep them comma separated
+    if (metadata.keywords !== undefined) pdfDoc.setKeywords([metadata.keywords.join(', ')]);
     if (metadata.creator !== undefined) pdfDoc.setCreator(metadata.creator);
 
     pdfDoc.setModificationDate(new Date());
@@ -438,9 +476,6 @@ export async function compressPDFDocument(
   logger.time('CompressPDF');
   try {
     const scale = options.scale || 1.0;
-    const sourcePdf = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
-    const originalPages = sourcePdf.getPages();
-
     const pages = await renderAllPdfPages(pdfBuffer, scale, onProgress, 'jpeg');
 
     if (pages.length === 0) {
@@ -453,18 +488,11 @@ export async function compressPDFDocument(
       const page = pages[i];
       const jpgImage = await compressedPdf.embedJpg(page.dataUrl);
 
-      // Preserve original physical page dimensions in points
-      const origSize = originalPages[i]
-        ? originalPages[i].getSize()
-        : { width: page.width / scale, height: page.height / scale };
-
-      const pdfPage = compressedPdf.addPage([origSize.width, origSize.height]);
-      pdfPage.drawImage(jpgImage, {
-        x: 0,
-        y: 0,
-        width: origSize.width,
-        height: origSize.height,
-      });
+      // The render is already upright, so the page takes its visible size (rotation applied) in points
+      const width = page.width / scale;
+      const height = page.height / scale;
+      const pdfPage = compressedPdf.addPage([width, height]);
+      pdfPage.drawImage(jpgImage, { x: 0, y: 0, width, height });
     }
 
     const saved = await compressedPdf.save();
@@ -485,7 +513,7 @@ export async function removePagesFromPDF(
 ): Promise<Uint8Array> {
   logger.time('RemovePagesPDF');
   try {
-    const pdfDoc = await PDFDocument.load(pdfBuffer, { ignoreEncryption: true });
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
     const total = pdfDoc.getPageCount();
     const keepIndices: number[] = [];
 

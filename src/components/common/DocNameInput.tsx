@@ -1,6 +1,5 @@
 import React from 'react';
 import { FileText, X } from 'lucide-react';
-import { sanitizeFilename } from '../../utils/formatters';
 
 interface DocNameInputProps {
   value: string;
@@ -17,8 +16,10 @@ export const DocNameInput: React.FC<DocNameInputProps> = ({
   placeholder = 'Document Name',
   className = '',
 }) => {
+  // Only block characters files can't contain; spaces and dots are trimmed at save time
+  // (ensurePdfExtension) so they can still be typed mid-name
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange(sanitizeFilename(e.target.value));
+    onChange(e.target.value.replace(/[/\\?%*:|"<>]/g, ''));
   };
 
   const handleClear = (e: React.MouseEvent) => {
@@ -41,7 +42,7 @@ export const DocNameInput: React.FC<DocNameInputProps> = ({
 
       <input
         type="text"
-        value={value}
+        value={value.replace(/\.pdf$/i, '')}
         onChange={handleChange}
         placeholder={placeholder}
         maxLength={70}

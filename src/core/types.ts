@@ -75,7 +75,7 @@ export interface RenderedPage {
   height: number;
 }
 
-export type DocumentCategory = 'scan' | 'compress' | 'merge' | 'split' | 'tools' | 'convert';
+export type DocumentCategory = 'scan' | 'compress' | 'merge' | 'split' | 'tools' | 'convert' | 'sign' | 'imported';
 
 export interface SavedDocumentMetadata {
   id: string;

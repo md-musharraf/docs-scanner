@@ -27,9 +27,9 @@ export interface CompressionResult {
 }
 
 /**
- * Intelligent Target Size Compressor:
- * Uses iterative binary-search on JPEG/WebP quality and proportional dimension scaling
- * to reach target file size (e.g., 10KB, 20KB, 50KB, 100KB, 200KB) with maximum visual clarity.
+ * Target size compressor (e.g. 10KB, 20KB, 50KB, 100KB, 200KB for upload forms): finds the
+ * largest size that fits at good JPEG/WebP quality, then raises the quality into whatever
+ * budget is left. The result stays at or under the target.
  */
 export async function compressImageToTargetKB(
   source: string | File | HTMLImageElement,
@@ -55,32 +55,25 @@ export async function compressImageToTargetKB(
   }
 
   const targetBytes = targetKB * 1024;
-  let currentWidth = img.naturalWidth;
-  let currentHeight = img.naturalHeight;
-
-  // Estimate maximum pixel budget based on target bytes
-  // Standard JPEG density is ~0.20-0.35 bytes/pixel at good quality
-  const targetPixels = Math.max(120 * 120, Math.round(targetBytes / 0.22));
-  const currentPixels = currentWidth * currentHeight;
-  if (currentPixels > targetPixels) {
-    const s = Math.sqrt(targetPixels / currentPixels);
-    currentWidth = Math.max(100, Math.round(currentWidth * s));
-    currentHeight = Math.max(100, Math.round(currentHeight * s));
-  }
+  const natW = img.naturalWidth;
+  const natH = img.naturalHeight;
+  // ponytail: 4 MP cap (~200 dpi for A4); more pixels mostly cost time on phones at these sizes
+  const maxScale = Math.min(1, Math.sqrt(4e6 / (natW * natH)));
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context not available');
 
-  const renderToCanvas = (w: number, h: number) => {
-    canvas.width = w;
-    canvas.height = h;
+  let renderedScale = 0;
+  const renderAt = (scale: number) => {
+    if (scale === renderedScale) return;
+    renderedScale = scale;
+    canvas.width = Math.max(16, Math.round(natW * scale));
+    canvas.height = Math.max(16, Math.round(natH * scale));
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   };
-
-  renderToCanvas(currentWidth, currentHeight);
 
   const getBlob = (q: number): Promise<Blob> =>
     new Promise((resolve, reject) => {
@@ -94,44 +87,56 @@ export async function compressImageToTargetKB(
       );
     });
 
-  // Binary Search for optimal compression quality
-  let minQ = 0.05;
-  let maxQ = 0.96;
-  let bestBlob: Blob | null = null;
-  let bestQuality = 0.5;
-
-  for (let iter = 0; iter < 7; iter++) {
-    const testQ = (minQ + maxQ) / 2;
-    const blob = await getBlob(testQ);
-
+  // 1. The largest size that fits at good quality. JPEG size grows roughly with pixel count, so
+  //    rescaling by sqrt(target / size) lands close in two or three tries (starting from a ~1 MP probe).
+  const GOOD_QUALITY = 0.8;
+  let best: { scale: number; blob: Blob } | null = null;
+  let tooBig = Infinity; // smallest scale known to overshoot
+  let scale = Math.min(maxScale, Math.sqrt(1e6 / (natW * natH)));
+  for (let i = 0; i < 6; i++) {
+    renderAt(scale);
+    const blob = await getBlob(GOOD_QUALITY);
     if (blob.size <= targetBytes) {
-      bestBlob = blob;
-      bestQuality = testQ;
-      minQ = testQ; // Try higher quality
+      if (!best || scale > best.scale) best = { scale, blob };
+      if (scale >= maxScale || blob.size >= targetBytes * 0.9) break;
     } else {
-      maxQ = testQ; // Reduce quality
+      tooBig = Math.min(tooBig, scale);
     }
+    const next = Math.min(maxScale, tooBig * 0.98, scale * Math.sqrt((targetBytes * 0.95) / blob.size));
+    if (best && next <= best.scale * 1.01) break;
+    scale = next;
   }
 
-  // If still exceeding targetBytes, scale down dimensions smoothly while maintaining reasonable quality
-  if (!bestBlob || bestBlob.size > targetBytes) {
-    let scaleFactor = 0.88;
-    const testQuality = bestBlob ? Math.max(0.2, bestQuality) : 0.45;
-    for (let iter = 0; iter < 5; iter++) {
-      currentWidth = Math.max(80, Math.round(currentWidth * scaleFactor));
-      currentHeight = Math.max(80, Math.round(currentHeight * scaleFactor));
-      renderToCanvas(currentWidth, currentHeight);
-
-      const blob = await getBlob(testQuality);
-      bestBlob = blob;
+  if (best) {
+    // 2. Spend what's left of the budget on quality
+    renderAt(best.scale);
+    let lo = GOOD_QUALITY;
+    let hi = 0.95;
+    for (let i = 0; i < 3 && best.blob.size < targetBytes * 0.9; i++) {
+      const q = (lo + hi) / 2;
+      const blob = await getBlob(q);
       if (blob.size <= targetBytes) {
-        break;
+        best = { scale: best.scale, blob };
+        lo = q;
+      } else {
+        hi = q;
       }
-      scaleFactor *= 0.85;
+    }
+  } else {
+    // 3. Tiny targets: lower the quality, then the size, until it fits
+    let quality = 0.6;
+    for (let i = 0; i < 16; i++) {
+      renderAt(scale);
+      best = { scale, blob: await getBlob(quality) };
+      if (best.blob.size <= targetBytes || canvas.width <= 16 || canvas.height <= 16) break;
+      if (quality > 0.35) quality -= 0.1;
+      else scale *= 0.85;
     }
   }
 
-  const finalBlob = bestBlob || (await getBlob(0.1));
+  const finalBlob = best!.blob;
+  const currentWidth = canvas.width;
+  const currentHeight = canvas.height;
   const dataUrl = await blobToDataUrl(finalBlob);
 
   disposeCanvas(canvas);

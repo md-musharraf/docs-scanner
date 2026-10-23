@@ -53,7 +53,10 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
       showToast(`Loaded ${pages.length} pages`, 'success');
     } catch (err) {
       logger.error('SplitPdfTool', 'Error rendering PDF for splitting', err);
-      showToast('Could not render PDF. Ensure it is valid & unencrypted.', 'error');
+      showToast('Could not open this PDF. It may be damaged.', 'error');
+      // Back to the file picker so another file can be chosen
+      setFile(null);
+      setFileBuffer(null);
     } finally {
       setIsLoadingPages(false);
     }
@@ -128,6 +131,10 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
     showToast(`Selected ${result.length} pages from range`, 'info');
   };
 
+  const extractedName = ensurePdfExtension(
+    `${file?.name.replace(/\.pdf$/i, '') || 'Document'}_extracted_${selectedPages.length}pages`
+  );
+
   const handleExtract = async () => {
     if (!fileBuffer || selectedPages.length === 0) return;
     setIsSplitting(true);
@@ -136,8 +143,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
       const indices = selectedPages.map((p) => p - 1);
       const extractedBytes = await splitPDF(fileBuffer, indices);
 
-      const baseName = file?.name.replace(/\.pdf$/i, '') || 'Document';
-      const outputName = ensurePdfExtension(`${baseName}_extracted_${selectedPages.length}pages`);
+      const outputName = extractedName;
 
       // Save to offline indexedDB
       await saveDocumentLocally({
@@ -145,6 +151,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
         sizeBytes: extractedBytes.byteLength,
         pageCount: selectedPages.length,
         thumbnailUrl: renderedPages.find((p) => p.pageNumber === selectedPages[0])?.dataUrl || '',
+        category: 'split',
         data: extractedBytes,
       });
 
@@ -175,8 +182,11 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
       }
 
       const zipBlob = await zip.generateAsync({ type: 'blob' });
-      await downloadFile(zipBlob, `${baseName}_split_pages.zip`, 'application/zip');
-      showToast('ZIP with individual PDFs downloaded!', 'success');
+      const saveResult = await downloadFile(zipBlob, `${baseName}_split_pages.zip`, 'application/zip');
+      showToast(
+        saveResult.success ? saveResult.message || 'ZIP with individual PDFs downloaded!' : 'Could not save the file',
+        saveResult.success ? 'success' : 'error'
+      );
     } catch (err) {
       logger.error('SplitPdfTool', 'ZIP extract error', err);
       showToast('Error extracting individual PDFs', 'error');
@@ -292,6 +302,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
               type="text"
               value={rangeInput}
               onChange={(e) => setRangeInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && applyRangeInput()}
               placeholder="e.g. 1-3, 5, 8"
               className="bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none flex-1 font-mono"
             />
@@ -356,7 +367,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
               size="lg"
               fullWidth
             >
-              Extract as Single PDF ({selectedPages.length} Pages)
+              Extract as Single PDF ({selectedPages.length} {selectedPages.length === 1 ? 'Page' : 'Pages'})
             </ActionButton>
 
             <ActionButton
@@ -380,7 +391,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
         isOpen={isPreviewOpen}
         onClose={() => setIsPreviewOpen(false)}
         pdfData={splitPdfData}
-        filename={`${file?.name.replace(/\.pdf$/i, '') || 'Document'}_extracted.pdf`}
+        filename={extractedName}
       />
     </div>
   );

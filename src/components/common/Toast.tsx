@@ -23,7 +23,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {/* Toast Notification Container */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col space-y-2 w-[90%] max-w-sm pointer-events-none">
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed top-[max(env(safe-area-inset-top),16px)] left-1/2 -translate-x-1/2 z-[100] flex flex-col space-y-2 w-[90%] max-w-sm pointer-events-none"
+      >
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -39,11 +43,12 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />}
               {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />}
               {toast.type === 'info' && <Info className="w-5 h-5 text-blue-400 flex-shrink-0" />}
-              <span className="text-xs font-semibold truncate">{toast.message}</span>
+              <span className="text-xs font-semibold leading-snug break-words">{toast.message}</span>
             </div>
             <button
               onClick={() => removeToast(toast.id)}
-              className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+              aria-label="Dismiss"
+              className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer flex-shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>

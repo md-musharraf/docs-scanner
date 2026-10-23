@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
   appName: 'DocuCraft PRO',
-  version: '1.0.0',
+  version: '2.0.0',
   storagePrefix: 'docucraft_doc_',
   dataPrefix: 'docucraft_data_',
   maxProcessingDimension: 2048,

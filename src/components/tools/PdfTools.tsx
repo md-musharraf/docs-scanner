@@ -33,7 +33,8 @@ import { generateDocumentThumbnail } from '../../utils/fileUtils';
 import { useToast } from '../../hooks/useToast';
 import { logger } from '../../core/logger';
 
-type SubTool = 'watermark' | 'numbering' | 'organize' | 'metadata' | 'remove';
+import type { PdfSubTool as SubTool } from '../../core/tools';
+import { getSettings } from '../../core/settings';
 
 interface OrganizePageItem {
   originalIndex: number; // 0-indexed
@@ -43,11 +44,12 @@ interface OrganizePageItem {
 
 interface PdfToolsProps {
   onDocumentSaved?: () => void;
+  initialSubTool?: SubTool;
 }
 
-export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
+export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubTool = 'watermark' }) => {
   const { showToast } = useToast();
-  const [activeSubTool, setActiveSubTool] = useState<SubTool>('watermark');
+  const [activeSubTool, setActiveSubTool] = useState<SubTool>(initialSubTool);
   const [file, setFile] = useState<File | null>(null);
   const [buffer, setBuffer] = useState<ArrayBuffer | null>(null);
   const [pageCount, setPageCount] = useState<number>(1);
@@ -79,6 +81,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
   // Processing and result
   const [isProcessing, setIsProcessing] = useState(false);
   const [resultPdf, setResultPdf] = useState<Uint8Array | null>(null);
+  const [resultName, setResultName] = useState('document.pdf');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   const loadFileDetails = async (selectedFile: File) => {
@@ -91,7 +94,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
       // Load metadata
       const meta = await getPDFMetadata(buf);
       setMetaTitle(meta.title || selectedFile.name.replace(/\.pdf$/i, ''));
-      setMetaAuthor(meta.author || '');
+      setMetaAuthor(meta.author || getSettings().defaultAuthor || '');
       setMetaSubject(meta.subject || '');
       setMetaKeywords(meta.keywords?.join(', ') || '');
 
@@ -103,7 +106,10 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
       showToast(`Loaded ${selectedFile.name} (${count} pages)`, 'success');
     } catch (e) {
       logger.error('PdfTools', 'Error loading PDF', e);
-      showToast('Could not read PDF file', 'error');
+      showToast('Could not open this PDF. It may be damaged.', 'error');
+      // Back to the file picker so another file can be chosen
+      setFile(null);
+      setBuffer(null);
     }
   };
 
@@ -188,6 +194,10 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
 
   const handleApplyTool = async () => {
     if (!buffer || !file) return;
+    if (activeSubTool === 'watermark' && !watermarkText.trim()) {
+      showToast('Type the watermark text first', 'error');
+      return;
+    }
     setIsProcessing(true);
     try {
       let outputBytes: Uint8Array;
@@ -197,7 +207,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
 
       if (activeSubTool === 'watermark') {
         outputBytes = await addWatermarkToPDF(buffer, {
-          text: watermarkText,
+          text: watermarkText.trim(),
           opacity: watermarkOpacity,
           fontSize: watermarkSize,
           angle: -45,
@@ -255,8 +265,11 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
           }
         }
         const uniquePages = [...new Set(pagesToRemove)];
-        if (uniquePages.length === 0) {
-          showToast('Please enter valid page numbers to delete', 'error');
+        if (uniquePages.length === 0 || uniquePages.length >= pageCount) {
+          showToast(
+            uniquePages.length ? 'You can’t delete every page — keep at least one' : `Enter page numbers between 1 and ${pageCount}`,
+            'error'
+          );
           setIsProcessing(false);
           return;
         }
@@ -279,6 +292,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
       if (onDocumentSaved) onDocumentSaved();
 
       setResultPdf(outputBytes);
+      setResultName(outputName);
       setIsPreviewOpen(true);
       showToast('Modified PDF saved successfully!', 'success');
       triggerCelebration();
@@ -363,7 +377,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
           }`}
         >
           <Trash2 className="w-3.5 h-3.5 text-purple-400" />
-          <span>Trim Pages</span>
+          <span>Delete Pages</span>
         </button>
       </div>
 
@@ -714,7 +728,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved }) => {
         isOpen={isPreviewOpen}
         onClose={() => setIsPreviewOpen(false)}
         pdfData={resultPdf}
-        filename={`${file?.name.replace(/\.pdf$/i, '') || 'document'}_modified.pdf`}
+        filename={resultName}
       />
     </div>
   );
