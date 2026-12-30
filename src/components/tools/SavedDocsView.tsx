@@ -439,6 +439,8 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
         return <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold">Imported</span>;
       case 'sign':
         return <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 font-semibold">Signed</span>;
+      case 'ocr':
+        return <span className="text-[9px] px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-400 border border-teal-500/30 font-semibold">OCR</span>;
       default:
         return <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-semibold">PDF</span>;
     }
@@ -505,6 +507,7 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
               { id: 'convert' as const, label: 'Converted', count: documents.filter((d) => d.category === 'convert').length },
               { id: 'imported' as const, label: 'Imported', count: documents.filter((d) => d.category === 'imported').length },
               { id: 'sign' as const, label: 'Signed', count: documents.filter((d) => d.category === 'sign').length },
+              { id: 'ocr' as const, label: 'OCR', count: documents.filter((d) => d.category === 'ocr').length },
               { id: 'tools' as const, label: 'Modified', count: documents.filter((d) => d.category === 'tools').length },
             ].filter((cat) => cat.id === 'all' || cat.count > 0 || cat.id === selectedCategory).map((cat) => (
               <button

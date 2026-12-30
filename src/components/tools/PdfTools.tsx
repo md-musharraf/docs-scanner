@@ -58,6 +58,9 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
   const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL');
   const [watermarkOpacity, setWatermarkOpacity] = useState(0.3);
   const [watermarkSize, setWatermarkSize] = useState(48);
+  const [watermarkAngle, setWatermarkAngle] = useState(-45);
+  const [watermarkTiled, setWatermarkTiled] = useState(false);
+  const [watermarkColor, setWatermarkColor] = useState<'gray' | 'red' | 'blue' | 'dark'>('gray');
 
   // Page numbering state
   const [numPosition, setNumPosition] = useState<PageNumberPosition>('bottom_center');
@@ -206,11 +209,19 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
       let finalPageCount = pageCount;
 
       if (activeSubTool === 'watermark') {
+        const colorMap = {
+          gray: { r: 0.45, g: 0.45, b: 0.5 },
+          red: { r: 0.78, g: 0.14, b: 0.14 },
+          blue: { r: 0.12, g: 0.32, b: 0.75 },
+          dark: { r: 0.12, g: 0.12, b: 0.14 },
+        };
         outputBytes = await addWatermarkToPDF(buffer, {
           text: watermarkText.trim(),
           opacity: watermarkOpacity,
           fontSize: watermarkSize,
-          angle: -45,
+          angle: watermarkAngle,
+          tiled: watermarkTiled,
+          color: colorMap[watermarkColor],
         });
         outputName = ensurePdfExtension(`${baseName}_watermarked`);
       } else if (activeSubTool === 'numbering') {
@@ -428,7 +439,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-slate-400">
                     <span>Opacity</span>
@@ -452,7 +463,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
                   </div>
                   <input
                     type="range"
-                    min="24"
+                    min="18"
                     max="90"
                     step="2"
                     value={watermarkSize}
@@ -460,6 +471,54 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
                     className="w-full accent-purple-500 cursor-pointer"
                   />
                 </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs text-slate-400">
+                    <span>Angle</span>
+                    <span className="font-bold text-purple-400">{watermarkAngle}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-90"
+                    max="90"
+                    step="5"
+                    value={watermarkAngle}
+                    onChange={(e) => setWatermarkAngle(parseInt(e.target.value, 10))}
+                    className="w-full accent-purple-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400 font-semibold">Color:</span>
+                  {([
+                    { id: 'gray', cls: 'bg-slate-400' },
+                    { id: 'red', cls: 'bg-red-600' },
+                    { id: 'blue', cls: 'bg-blue-600' },
+                    { id: 'dark', cls: 'bg-slate-900 border-slate-500' },
+                  ] as const).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={`Watermark color ${c.id}`}
+                      onClick={() => setWatermarkColor(c.id)}
+                      className={`w-6 h-6 rounded-full border-2 cursor-pointer ${c.cls} ${
+                        watermarkColor === c.id ? 'border-purple-400 scale-110' : 'border-transparent'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={watermarkTiled}
+                    onChange={(e) => setWatermarkTiled(e.target.checked)}
+                    className="w-4 h-4 accent-purple-500"
+                  />
+                  <span>Tile watermark across whole page</span>
+                </label>
               </div>
             </div>
           )}

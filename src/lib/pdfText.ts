@@ -58,3 +58,35 @@ export async function extractPdfText(
     loadingTask.destroy();
   }
 }
+
+export interface PdfSearchMatch {
+  pageNumber: number;
+  matchIndex: number;
+  snippet: string;
+}
+
+/** Case-insensitive search across extracted PDF pages, returning page numbers and short snippets */
+export function searchPdfPages(pages: PageText[], query: string): PdfSearchMatch[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const matches: PdfSearchMatch[] = [];
+  for (const page of pages) {
+    const flat = page.text.replace(/\s+/g, ' ');
+    const lower = flat.toLowerCase();
+    let idx = 0;
+    let count = 0;
+    while ((idx = lower.indexOf(q, idx)) !== -1) {
+      const start = Math.max(0, idx - 28);
+      const end = Math.min(flat.length, idx + q.length + 36);
+      const prefix = start > 0 ? '…' : '';
+      const suffix = end < flat.length ? '…' : '';
+      matches.push({
+        pageNumber: page.pageNumber,
+        matchIndex: count++,
+        snippet: `${prefix}${flat.slice(start, end)}${suffix}`,
+      });
+      idx += q.length;
+    }
+  }
+  return matches;
+}

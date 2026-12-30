@@ -15,9 +15,17 @@ import {
   Sun,
   LayoutGrid,
   BookOpen,
+  Search,
+  ScanText,
+  Copy,
 } from 'lucide-react';
 import { openPdf } from '../../lib/pdfRenderer';
 import type { OpenPdf } from '../../lib/pdfRenderer';
+import { extractPdfText, searchPdfPages } from '../../lib/pdfText';
+import type { PageText, PdfSearchMatch } from '../../lib/pdfText';
+import { recognizeText, ocrRenderScale } from '../../lib/ocr';
+import { useSettings } from '../../core/settings';
+import { disposeCanvas } from '../../utils/geometry';
 import type { RenderedPage } from '../../core/types';
 import { downloadFile, shareDocument } from '../../lib/storage';
 import { triggerHaptic } from '../../utils/formatters';
@@ -71,6 +79,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
   onClose,
 }) => {
   const { showToast } = useToast();
+  const { ocrLanguages } = useSettings();
   const modalRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<OpenPdf | null>(null);
@@ -98,6 +107,16 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
   const [showThumbnails, setShowThumbnails] = useState(false);
   const [thumbnails, setThumbnails] = useState<RenderedPage[]>([]);
   const [loadingThumbnails, setLoadingThumbnails] = useState(false);
+
+  // In-Reader Search & Quick Page Text/OCR
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [indexedPages, setIndexedPages] = useState<PageText[] | null>(null);
+  const [searchMatches, setSearchMatches] = useState<PdfSearchMatch[]>([]);
+  const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+  const [isSearching, setIsSearching] = useState(false);
+  const [pageTextSheet, setPageTextSheet] = useState<{ page: number; text: string; ocr: boolean } | null>(null);
+  const [isReadingPageText, setIsReadingPageText] = useState(false);
 
   // Parse the document once; every page turn renders from this handle
   useEffect(() => {
@@ -374,6 +393,80 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
     setRotationAngle((prev) => (prev + 90) % 360);
   };
 
+  const handleSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchMatches([]);
+      return;
+    }
+    setIsSearching(true);
+    try {
+      let pages = indexedPages;
+      if (!pages) {
+        pages = await extractPdfText(pdfData);
+        setIndexedPages(pages);
+      }
+      const matches = searchPdfPages(pages, q);
+      setSearchMatches(matches);
+      setActiveMatchIdx(0);
+      if (matches.length) {
+        goToPage(matches[0].pageNumber);
+      } else {
+        const hasAnyText = pages.some((p) => p.text.trim().length > 0);
+        showToast(
+          hasAnyText ? `No matches found for "${q}"` : 'This PDF is scanned — use Searchable PDF or OCR first',
+          'info'
+        );
+      }
+    } catch (err) {
+      logger.error('PdfViewer', 'Search failed', err);
+      showToast('Search failed on this PDF', 'error');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const stepMatch = (delta: number) => {
+    if (!searchMatches.length) return;
+    const next = (activeMatchIdx + delta + searchMatches.length) % searchMatches.length;
+    setActiveMatchIdx(next);
+    goToPage(searchMatches[next].pageNumber);
+  };
+
+  const handleReadPageText = async () => {
+    const doc = docRef.current;
+    if (!doc) return;
+    setIsReadingPageText(true);
+    triggerHaptic(20);
+    try {
+      let pages = indexedPages;
+      if (!pages) {
+        pages = await extractPdfText(pdfData);
+        setIndexedPages(pages);
+      }
+      let text = pages.find((p) => p.pageNumber === currentPage)?.text.trim() ?? '';
+      let usedOcr = false;
+      if (text.replace(/\s/g, '').length < 15) {
+        showToast(`Reading scanned page ${currentPage} with OCR…`, 'info');
+        const canvas = await doc.renderCanvas(currentPage, ocrRenderScale(await doc.pageSize(currentPage)));
+        try {
+          const res = await recognizeText(canvas, ocrLanguages.length ? ocrLanguages : ['eng'], { preprocess: true });
+          text = res.text;
+          usedOcr = true;
+        } finally {
+          disposeCanvas(canvas);
+        }
+      }
+      setPageTextSheet({ page: currentPage, text, ocr: usedOcr });
+    } catch (err) {
+      logger.error('PdfViewer', 'Page text/OCR failed', err);
+      showToast('Could not read text from this page', 'error');
+    } finally {
+      setIsReadingPageText(false);
+    }
+  };
+
   // Reading mode filter class / styles
   const readingFilterClass =
     readingMode === 'dark'
@@ -427,6 +520,35 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
 
         {/* Top Controls Toolbar */}
         <div className="flex items-center space-x-1 sm:space-x-1.5 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(15);
+              setShowSearch((s) => !s);
+            }}
+            className={`p-2 rounded-xl border transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center ${
+              showSearch
+                ? 'bg-cyan-600 border-cyan-500 text-white shadow-sm'
+                : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+            title="Search text in PDF"
+            aria-label="Search text"
+            aria-pressed={showSearch}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReadPageText}
+            disabled={isReadingPageText}
+            className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center disabled:opacity-50"
+            title="Extract / OCR text from current page"
+            aria-label="Read or OCR current page text"
+          >
+            <ScanText className={`w-4 h-4 ${isReadingPageText ? 'animate-pulse text-cyan-400' : ''}`} />
+          </button>
+
           <button
             type="button"
             onClick={toggleThumbnails}
@@ -514,6 +636,45 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
           </button>
         </div>
       </div>
+
+      {/* Collapsible In-Reader Search Bar */}
+      {showSearch && (
+        <div className="bg-slate-900 border-b border-slate-800 px-3 py-2 flex flex-wrap items-center gap-2 flex-shrink-0">
+          <form onSubmit={handleSearch} className="flex items-center gap-2 flex-1 min-w-[200px]">
+            <input
+              type="search"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Find text in PDF…"
+              className="flex-1 bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-xl px-3 py-1.5 text-xs text-slate-100 focus:outline-none select-text"
+            />
+            <button
+              type="submit"
+              disabled={isSearching || !searchQuery.trim()}
+              className="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+            >
+              {isSearching ? '…' : 'Find'}
+            </button>
+          </form>
+          {searchMatches.length > 0 && (
+            <div className="flex items-center gap-1.5 text-xs text-slate-300">
+              <span className="font-mono">{activeMatchIdx + 1} / {searchMatches.length}</span>
+              <button type="button" onClick={() => stepMatch(-1)} aria-label="Previous match" className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={() => stepMatch(1)} aria-label="Next match" className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+          {searchMatches[activeMatchIdx] && (
+            <p className="w-full text-[11px] text-slate-400 truncate">
+              Page {searchMatches[activeMatchIdx].pageNumber}: {searchMatches[activeMatchIdx].snippet}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Main Body with optional Thumbnail Drawer */}
       <div className="flex-1 flex overflow-hidden relative">
@@ -679,6 +840,63 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Quick Page Text / OCR Bottom Sheet */}
+      {pageTextSheet && (
+        <div
+          className="fixed inset-0 z-[90] bg-black/60 flex items-end sm:items-center justify-center"
+          onClick={() => setPageTextSheet(null)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Text from page ${pageTextSheet.page}`}
+            onClick={(e) => e.stopPropagation()}
+            className="theme-panel w-full sm:max-w-lg max-h-[80vh] flex flex-col bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-3 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)]"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-white">Page {pageTextSheet.page} Text</h4>
+                <p className="text-[11px] text-slate-400">
+                  {pageTextSheet.ocr ? 'Read via on-device OCR — verify names & numbers' : 'Extracted from PDF text layer'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPageTextSheet(null)}
+                aria-label="Close text sheet"
+                className="p-2 rounded-full text-slate-400 hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              readOnly
+              value={pageTextSheet.text || 'No readable text found on this page.'}
+              className="w-full h-56 bg-slate-950 border border-slate-800 rounded-2xl p-3 text-xs sm:text-sm text-slate-100 focus:outline-none select-text"
+            />
+            {pageTextSheet.text && (
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(pageTextSheet.text);
+                      showToast('Page text copied', 'success');
+                    } catch {
+                      showToast('Long-press the text to copy', 'info');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy Text
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

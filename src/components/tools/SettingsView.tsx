@@ -20,7 +20,7 @@ import {
   Check,
   Download,
 } from 'lucide-react';
-import { OCR_LANGUAGES, ensureLanguage, isLanguageReady, labelOf } from '../../lib/ocr';
+import { OCR_LANGUAGES, ensureLanguage, isLanguageReady, isBundledLanguage, removeLanguage, labelOf } from '../../lib/ocr';
 import { useSettings, updateSettings, resetSettings } from '../../core/settings';
 import type { ThemeMode } from '../../core/settings';
 import type { SavedDocumentMetadata } from '../../core/types';
@@ -208,6 +208,21 @@ const OcrSection: React.FC = () => {
     updateSettings({ ocrLanguages: [...settings.ocrLanguages, code] });
   };
 
+  const removeDownloaded = async (code: string) => {
+    if (isBundledLanguage(code)) return;
+    try {
+      await removeLanguage(code);
+      setReady((r) => ({ ...r, [code]: false }));
+      if (settings.ocrLanguages.includes(code)) {
+        const remaining = settings.ocrLanguages.filter((c) => c !== code);
+        updateSettings({ ocrLanguages: remaining.length ? remaining : ['eng'] });
+      }
+      showToast(`Removed ${labelOf(code)} offline data`, 'info');
+    } catch {
+      showToast('Could not remove language data', 'error');
+    }
+  };
+
   return (
     <Section title="Text recognition (OCR)">
       <Row
@@ -218,20 +233,37 @@ const OcrSection: React.FC = () => {
       <div className="p-3 flex flex-wrap gap-2">
         {OCR_LANGUAGES.map((l) => {
           const on = settings.ocrLanguages.includes(l.code);
+          const bundled = isBundledLanguage(l.code);
+          const downloaded = !!ready[l.code] && !bundled;
           return (
-            <button
-              key={l.code}
-              type="button"
-              aria-pressed={on}
-              disabled={busy !== null}
-              onClick={() => toggle(l.code)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer min-h-[38px] disabled:opacity-60 ${
-                on ? 'border-blue-500 bg-blue-500/10 text-blue-400' : 'border-slate-800 text-slate-300 hover:text-white'
-              }`}
-            >
-              {busy === l.code ? <span className="w-3.5 h-3.5 border-2 border-blue-400/30 border-t-blue-400 rounded-full animate-spin" /> : on ? <Check className="w-3.5 h-3.5" /> : !ready[l.code] && <Download className="w-3.5 h-3.5 text-slate-500" />}
-              {l.label}
-            </button>
+            <div key={l.code} className="inline-flex items-center">
+              <button
+                type="button"
+                aria-pressed={on}
+                disabled={busy !== null}
+                onClick={() => toggle(l.code)}
+                className={`flex items-center gap-1.5 px-3 py-2 border text-xs font-semibold cursor-pointer min-h-[38px] disabled:opacity-60 ${
+                  downloaded ? 'rounded-l-xl border-r-0' : 'rounded-xl'
+                } ${
+                  on ? 'border-blue-500 bg-blue-500/10 text-blue-400' : 'border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                {busy === l.code ? <span className="w-3.5 h-3.5 border-2 border-blue-400/30 border-t-blue-400 rounded-full animate-spin" /> : on ? <Check className="w-3.5 h-3.5" /> : !ready[l.code] && <Download className="w-3.5 h-3.5 text-slate-500" />}
+                {l.label}
+                {bundled && <span className="text-[9px] uppercase opacity-60">built-in</span>}
+              </button>
+              {downloaded && (
+                <button
+                  type="button"
+                  onClick={() => removeDownloaded(l.code)}
+                  title={`Remove offline data for ${l.label}`}
+                  aria-label={`Remove ${l.label}`}
+                  className="px-2 py-2 rounded-r-xl border border-slate-800 text-slate-400 hover:text-red-400 hover:bg-red-500/10 cursor-pointer min-h-[38px] flex items-center"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>

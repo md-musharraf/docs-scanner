@@ -90,13 +90,151 @@ const SIMD_TEST = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1
 /** The worker is a blob: URL, so every script path it imports must be absolute */
 const absolute = (url: string) => new URL(url, location.href).href;
 
+export type OcrPsmMode = 'auto' | 'single_block' | 'single_column' | 'sparse' | 'single_line';
+
+export const OCR_PSM_MODES: { id: OcrPsmMode; value: string; label: string; hint: string }[] = [
+  { id: 'auto', value: '3', label: 'Auto Layout', hint: 'Best for general pages and mixed layouts' },
+  { id: 'single_block', value: '6', label: 'Single Block', hint: 'Receipts, letters, paragraphs, screenshots' },
+  { id: 'single_column', value: '4', label: 'Single Column', hint: 'Forms, bills, and vertical lists' },
+  { id: 'sparse', value: '11', label: 'Sparse Text', hint: 'Business cards, signs, scattered labels' },
+  { id: 'single_line', value: '7', label: 'Single Line', hint: 'One line, code, or serial number' },
+];
+
+export interface OcrOptions {
+  psm?: OcrPsmMode;
+  preprocess?: boolean;
+  onProgress?: (progress: number) => void;
+}
+
+export interface OcrStats {
+  avgConfidence: number;
+  wordCount: number;
+  charCount: number;
+  lineCount: number;
+  lowConfidenceCount: number;
+}
+
+export function computeOcrStats(lines: OcrLine[]): OcrStats {
+  const valid = lines.filter((l) => l.text.trim().length > 0);
+  const fullText = valid.map((l) => l.text).join('\n').trim();
+  const wordCount = fullText ? fullText.split(/\s+/).filter(Boolean).length : 0;
+  const avgConfidence = valid.length
+    ? Math.round(valid.reduce((sum, l) => sum + l.confidence, 0) / valid.length)
+    : 0;
+  const lowConfidenceCount = valid.filter((l) => l.confidence < 70).length;
+  return {
+    avgConfidence,
+    wordCount,
+    charCount: fullText.length,
+    lineCount: valid.length,
+    lowConfidenceCount,
+  };
+}
+
+/**
+ * Prepare a photo/canvas for sharper OCR: upscales tiny images, removes alpha onto white,
+ * and applies gentle percentile contrast stretching on luminance while letting Tesseract's
+ * Sauvola thresholding handle shadows and uneven lighting.
+ * Caller disposes the returned canvas (width = height = 0).
+ */
+export function preprocessCanvasForOcr(source: HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement {
+  const srcW = source instanceof HTMLImageElement ? (source.naturalWidth || source.width) : source.width;
+  const srcH = source instanceof HTMLImageElement ? (source.naturalHeight || source.height) : source.height;
+  const longSide = Math.max(1, srcW, srcH);
+  // Upscale low-res screenshots/crops so small glyphs hit Tesseract's sweet spot; cap for mobile RAM
+  let scale = 1;
+  if (longSide < 1200) scale = Math.min(2.5, 1600 / longSide);
+  else if (longSide > 2600) scale = 2600 / longSide;
+
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, width, height);
+
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const d = imgData.data;
+  const hist = new Uint32Array(256);
+  const total = width * height;
+  for (let i = 0; i < d.length; i += 4) {
+    hist[(d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8]++;
+  }
+  // Flip polarity for dark-mode screenshots / light text on dark backgrounds
+  let acc = 0;
+  let median = 255;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= total / 2) {
+      median = v;
+      break;
+    }
+  }
+  const invert = median < 96;
+
+  // Percentile stretch (1%..99%) to maximize ink-to-paper separation
+  let low = 0;
+  let high = 255;
+  acc = 0;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= total * 0.01) {
+      low = v;
+      break;
+    }
+  }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) {
+    acc += hist[v];
+    if (acc >= total * 0.01) {
+      high = v;
+      break;
+    }
+  }
+  const range = Math.max(24, high - low);
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) {
+    let stretched = Math.min(255, Math.max(0, Math.round(((v - low) * 255) / range)));
+    if (invert) stretched = 255 - stretched;
+    lut[v] = stretched;
+  }
+  for (let i = 0; i < d.length; i += 4) {
+    const g = lut[(d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8];
+    d[i] = g;
+    d[i + 1] = g;
+    d[i + 2] = g;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return canvas;
+}
+
+/** Normalize optional callback vs options object for backward compatibility */
+function normalizeOptions(opt?: ((progress: number) => void) | OcrOptions): OcrOptions {
+  return typeof opt === 'function' ? { onProgress: opt } : (opt ?? {});
+}
+
 // ponytail: one worker for the last language set; a pool if OCR ever runs in parallel
-let current: { key: string; worker: Promise<Worker> } | null = null;
+let current: { key: string; worker: Promise<Worker>; psm: string } | null = null;
 let progressListener: ((progress: number) => void) | null = null;
 
-async function getWorker(langs: string[]): Promise<Worker> {
+async function getWorker(langs: string[], psmMode: OcrPsmMode = 'auto'): Promise<Worker> {
   const key = langs.join('+');
-  if (current?.key === key) return current.worker;
+  const psmValue = OCR_PSM_MODES.find((m) => m.id === psmMode)?.value ?? '3';
+  if (current?.key === key) {
+    const w = await current.worker;
+    if (current && current.key === key && current.psm !== psmValue) {
+      await w.setParameters({ tessedit_pageseg_mode: psmValue as never });
+      current.psm = psmValue;
+    }
+    return w;
+  }
   if (current) {
     const old = current.worker;
     current = null;
@@ -115,15 +253,54 @@ async function getWorker(langs: string[]): Promise<Worker> {
   }).then(async (w) => {
     // Sauvola (local) thresholding: shadows and uneven light on phone photos no longer wipe out
     // words the way the default global Otsu does, and clean pages read the same or better
-    await w.setParameters({ thresholding_method: '2' });
+    await w.setParameters({
+      thresholding_method: '2',
+      tessedit_pageseg_mode: psmValue as never,
+    });
     return w;
   });
-  current = { key, worker };
+  current = { key, worker, psm: psmValue };
   worker.catch((err) => {
     logger.error('OCR', 'Could not start OCR engine', err);
     if (current?.worker === worker) current = null;
   });
   return worker;
+}
+
+/** Load an image source into a preprocessed disposable canvas when requested */
+async function maybePreprocess(
+  image: HTMLCanvasElement | Blob | string,
+  enabled?: boolean
+): Promise<{ target: HTMLCanvasElement | Blob | string; dispose?: () => void }> {
+  if (!enabled) return { target: image };
+  let tempUrl = '';
+  try {
+    let source: HTMLCanvasElement | HTMLImageElement;
+    if (image instanceof HTMLCanvasElement) {
+      source = image;
+    } else {
+      tempUrl = image instanceof Blob ? URL.createObjectURL(image) : '';
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Could not load image for OCR preprocessing'));
+        img.src = tempUrl || (image as string);
+      });
+      source = img;
+    }
+    const processed = preprocessCanvasForOcr(source);
+    return {
+      target: processed,
+      dispose: () => {
+        processed.width = 0;
+        processed.height = 0;
+        if (tempUrl) URL.revokeObjectURL(tempUrl);
+      },
+    };
+  } catch {
+    if (tempUrl) URL.revokeObjectURL(tempUrl);
+    return { target: image };
+  }
 }
 
 /** PDF render scale for OCR: 300 dpi (Tesseract's sweet spot, keeps 300 dpi scans sharp), capped for phone memory */
@@ -151,12 +328,14 @@ export interface OcrResult {
 export async function recognizeText(
   image: HTMLCanvasElement | Blob | string,
   langs: string[],
-  onProgress?: (progress: number) => void
+  onProgressOrOptions?: ((progress: number) => void) | OcrOptions
 ): Promise<OcrResult> {
-  const worker = await getWorker(langs.length ? langs : ['eng']);
-  progressListener = onProgress ?? null;
+  const opts = normalizeOptions(onProgressOrOptions);
+  const worker = await getWorker(langs.length ? langs : ['eng'], opts.psm);
+  const prep = await maybePreprocess(image, opts.preprocess);
+  progressListener = opts.onProgress ?? null;
   try {
-    const { data } = await worker.recognize(image, {}, { text: true, blocks: true });
+    const { data } = await worker.recognize(prep.target, {}, { text: true, blocks: true });
     const lines: OcrLine[] = [];
     for (const block of data.blocks ?? []) {
       for (const para of block.paragraphs) {
@@ -174,6 +353,7 @@ export async function recognizeText(
     return { text: data.text.trim(), lines };
   } finally {
     progressListener = null;
+    prep.dispose?.();
   }
 }
 
@@ -181,15 +361,18 @@ export async function recognizeText(
 export async function recognizeTextLayer(
   image: HTMLCanvasElement | Blob | string,
   langs: string[],
-  onProgress?: (progress: number) => void
+  onProgressOrOptions?: ((progress: number) => void) | OcrOptions
 ): Promise<Uint8Array> {
-  const worker = await getWorker(langs.length ? langs : ['eng']);
-  progressListener = onProgress ?? null;
+  const opts = normalizeOptions(onProgressOrOptions);
+  const worker = await getWorker(langs.length ? langs : ['eng'], opts.psm);
+  const prep = await maybePreprocess(image, opts.preprocess);
+  progressListener = opts.onProgress ?? null;
   try {
-    const { data } = await worker.recognize(image, { pdfTextOnly: true }, { pdf: true });
+    const { data } = await worker.recognize(prep.target, { pdfTextOnly: true }, { pdf: true });
     if (!data.pdf) throw new Error('OCR produced no text layer');
     return new Uint8Array(data.pdf);
   } finally {
     progressListener = null;
+    prep.dispose?.();
   }
 }

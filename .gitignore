@@ -34,3 +34,9 @@ android/*.iml
 android/app/*.iml
 android/captures/
 
+# Environment variables and secrets
+.env
+.env.*
+*.env
+*.env.*
+

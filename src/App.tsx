@@ -68,6 +68,12 @@ const PdfToTextTool = lazy(() =>
 const SearchablePdfTool = lazy(() =>
   import('./components/tools/SearchablePdfTool').then((m) => ({ default: m.SearchablePdfTool }))
 );
+const OcrScannerTool = lazy(() =>
+  import('./components/tools/OcrScannerTool').then((m) => ({ default: m.OcrScannerTool }))
+);
+const IdCardLayoutTool = lazy(() =>
+  import('./components/tools/IdCardLayoutTool').then((m) => ({ default: m.IdCardLayoutTool }))
+);
 const EditPdfTool = lazy(() =>
   import('./components/tools/EditPdfTool').then((m) => ({ default: m.EditPdfTool }))
 );
@@ -359,6 +365,8 @@ export function AppContent() {
           )}
           {route.tab === 'pdf2text' && <PdfToTextTool />}
           {route.tab === 'ocrpdf' && <SearchablePdfTool onDocumentSaved={refreshSavedDocs} />}
+          {route.tab === 'ocr' && <OcrScannerTool onDocumentSaved={refreshSavedDocs} />}
+          {route.tab === 'idcard' && <IdCardLayoutTool onDocumentSaved={refreshSavedDocs} />}
           {route.tab === 'editpdf' && <EditPdfTool onDocumentSaved={refreshSavedDocs} />}
           {route.tab === 'docedit' && <DocEditorTool onDocumentSaved={refreshSavedDocs} />}
           {route.tab === 'reader' && <ReaderView onOpenFile={handleOpenLocalPdf} />}

@@ -11,6 +11,7 @@ import {
   FileStack,
   Crop,
   FileText,
+  Share2,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { FileDropzone } from '../common/FileDropzone';
@@ -21,8 +22,8 @@ import {
   resizeAndCompressImage,
 } from '../../services/imageCompressor';
 import type { CompressionResult } from '../../services/imageCompressor';
-import { downloadFile, saveDocumentLocally } from '../../lib/storage';
-import { imagesToPDF, compressPDFDocument } from '../../lib/pdfEngine';
+import { downloadFile, saveDocumentLocally, shareDocument } from '../../lib/storage';
+import { imagesToPDF, compressPDFDocument, optimizePDFLossless, compressPdfToTargetKB } from '../../lib/pdfEngine';
 import { getPdfPageCount } from '../../lib/pdfRenderer';
 import { PdfViewerModal } from '../common/PdfViewerModal';
 import { formatFileSize, ensurePdfExtension, sanitizeFilename, triggerCelebration, triggerHaptic } from '../../utils/formatters';
@@ -54,8 +55,11 @@ interface DimensionPreset {
   desc: string;
 }
 
+const PDF_TARGET_KB_PRESETS = [100, 200, 300, 500, 1024];
+
 const DIMENSION_PRESETS: DimensionPreset[] = [
   { id: 'passport', label: 'Passport Photo', w: 350, h: 450, desc: '3.5 × 4.5 cm' },
+  { id: 'ssc_upsc', label: 'SSC / Exam Photo', w: 200, h: 230, desc: 'Govt Online Form' },
   { id: 'signature', label: 'Signature Scan', w: 140, h: 60, desc: 'Govt Form Standard' },
   { id: 'id_card', label: 'ID / PAN Card', w: 850, h: 540, desc: '8.5 × 5.4 cm' },
   { id: 'square', label: 'Square Avatar', w: 500, h: 500, desc: '1:1 Square' },
@@ -93,11 +97,17 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfBuffer, setPdfBuffer] = useState<ArrayBuffer | null>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number>(1);
-  const [pdfCompressionPreset, setPdfCompressionPreset] = useState<'aggressive' | 'balanced' | 'light'>('balanced');
-  const [pdfProgress, setPdfProgress] = useState<{ current: number; total: number }>({ current: 0, total: 0 });
+  const [pdfCompressionPreset, setPdfCompressionPreset] = useState<'lossless' | 'aggressive' | 'balanced' | 'light' | 'target_kb' | 'custom'>('balanced');
+  const [pdfTargetKB, setPdfTargetKB] = useState<number>(200);
+  const [pdfGrayscale, setPdfGrayscale] = useState<boolean>(false);
+  const [pdfCustomQuality, setPdfCustomQuality] = useState<number>(72);
+  const [pdfCustomScale, setPdfCustomScale] = useState<number>(100);
+  const [pdfProgress, setPdfProgress] = useState<{ current: number; total: number; status?: string }>({ current: 0, total: 0 });
   const [isCompressingPdf, setIsCompressingPdf] = useState(false);
   const [compressedPdfBytes, setCompressedPdfBytes] = useState<Uint8Array | null>(null);
+  const [compressedPdfName, setCompressedPdfName] = useState<string>('');
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
+  const [compareSplit, setCompareSplit] = useState<number>(50);
 
   const [isProcessingAll, setIsProcessingAll] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
@@ -262,29 +272,44 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
   const handleCompressPdfDocument = async () => {
     if (!pdfBuffer || !pdfFile) return;
     setIsCompressingPdf(true);
+    setPdfProgress({ current: 0, total: pdfPageCount, status: 'Starting…' });
     triggerHaptic(25);
 
     try {
-      let scale = 1.0;
-      let q = 0.80;
-
-      if (pdfCompressionPreset === 'aggressive') {
-        scale = 0.75;
-        q = 0.65;
-      } else if (pdfCompressionPreset === 'balanced') {
-        scale = 1.0;
-        q = 0.78;
+      let compressed: Uint8Array;
+      if (pdfCompressionPreset === 'lossless') {
+        setPdfProgress({ current: 1, total: 1, status: 'Optimizing PDF streams (preserving vector text)…' });
+        compressed = await optimizePDFLossless(pdfBuffer);
+      } else if (pdfCompressionPreset === 'target_kb') {
+        const safeTarget = Math.max(20, Math.min(20000, pdfTargetKB || 200));
+        compressed = await compressPdfToTargetKB(
+          pdfBuffer,
+          safeTarget,
+          { grayscale: pdfGrayscale },
+          (current, total, status) => setPdfProgress({ current, total, status })
+        );
       } else {
-        // light
-        scale = 1.25;
-        q = 0.90;
+        let scale = 1.0;
+        let q = 0.78;
+        if (pdfCompressionPreset === 'aggressive') {
+          scale = 0.75;
+          q = 0.52;
+        } else if (pdfCompressionPreset === 'balanced') {
+          scale = 1.0;
+          q = 0.74;
+        } else if (pdfCompressionPreset === 'light') {
+          scale = 1.25;
+          q = 0.86;
+        } else {
+          scale = Math.max(0.35, Math.min(2.0, pdfCustomScale / 100));
+          q = Math.max(0.15, Math.min(0.95, pdfCustomQuality / 100));
+        }
+        compressed = await compressPDFDocument(
+          pdfBuffer,
+          { scale, quality: q, grayscale: pdfGrayscale },
+          (current, total) => setPdfProgress({ current, total, status: `Compressing page ${current} of ${total}…` })
+        );
       }
-
-      const compressed = await compressPDFDocument(
-        pdfBuffer,
-        { scale, quality: q },
-        (current, total) => setPdfProgress({ current, total })
-      );
 
       // Rasterizing text/vector PDFs can make them bigger; never hand back a larger "compressed" file
       if (compressed.byteLength >= pdfFile.size) {
@@ -296,6 +321,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
 
       const baseName = pdfFile.name.replace(/\.pdf$/i, '');
       const outName = ensurePdfExtension(`${baseName}_compressed_${Math.round(compressed.byteLength / 1024)}kb`);
+      setCompressedPdfName(outName);
 
       const thumbnail = await generateDocumentThumbnail(compressed);
 
@@ -310,7 +336,11 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
 
       if (onDocumentSaved) onDocumentSaved();
 
-      showToast(`PDF compressed: ${formatFileSize(pdfFile.size)} ➔ ${formatFileSize(compressed.byteLength)}`, 'success');
+      const targetNote =
+        pdfCompressionPreset === 'target_kb' && compressed.byteLength > pdfTargetKB * 1024
+          ? ` (closest possible to ${pdfTargetKB} KB)`
+          : '';
+      showToast(`PDF compressed: ${formatFileSize(pdfFile.size)} ➔ ${formatFileSize(compressed.byteLength)}${targetNote}`, 'success');
       triggerCelebration();
       setIsPdfPreviewOpen(true);
     } catch (err) {
@@ -549,13 +579,16 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
               {/* Compression Preset Selector */}
               <div className="space-y-3 bg-slate-950/80 p-4 rounded-2xl border border-slate-800">
                 <label className="text-xs font-semibold text-slate-300">
-                  Select Compression Level
+                  Select Compression Mode
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {[
-                    { id: 'aggressive' as const, label: 'High Compression', desc: 'Max size reduction (Govt portals ≤ 200KB)' },
-                    { id: 'balanced' as const, label: 'Balanced (Recommended)', desc: 'Great quality & ~40-60% size reduction' },
-                    { id: 'light' as const, label: 'Light (Crisp HD)', desc: 'High DPI with minimal compression' },
+                    { id: 'lossless' as const, label: 'Lossless (Keep Text)', desc: 'Compresses streams without losing sharpness or text' },
+                    { id: 'light' as const, label: 'Light (Crisp HD)', desc: '1.25× resolution, 86% quality' },
+                    { id: 'balanced' as const, label: 'Balanced', desc: 'Recommended quality & size ratio' },
+                    { id: 'aggressive' as const, label: 'High Compression', desc: 'Strong shrink for email & uploads' },
+                    { id: 'target_kb' as const, label: 'Target KB', desc: 'Auto-fit under a strict portal limit' },
+                    { id: 'custom' as const, label: 'Custom Sliders', desc: 'Control DPI scale and JPEG quality' },
                   ].map((p) => (
                     <button
                       key={p.id}
@@ -564,7 +597,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
                         triggerHaptic(20);
                         setPdfCompressionPreset(p.id);
                       }}
-                      className={`p-3 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between min-h-[72px] ${
+                      className={`p-3 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
                         pdfCompressionPreset === p.id
                           ? 'bg-amber-600/25 border-amber-500 text-white shadow-sm'
                           : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
@@ -575,15 +608,101 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
                     </button>
                   ))}
                 </div>
+
+                {pdfCompressionPreset === 'target_kb' && (
+                  <div className="space-y-2 pt-2 border-t border-slate-800">
+                    <div className="flex flex-wrap gap-2">
+                      {PDF_TARGET_KB_PRESETS.map((kb) => (
+                        <button
+                          key={kb}
+                          type="button"
+                          onClick={() => setPdfTargetKB(kb)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                            pdfTargetKB === kb
+                              ? 'bg-amber-600/30 border-amber-500 text-amber-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {kb >= 1024 ? `${kb / 1024} MB` : `${kb} KB`}
+                        </button>
+                      ))}
+                      <div className="flex items-center gap-1.5 ml-auto">
+                        <input
+                          type="number"
+                          min={20}
+                          max={20000}
+                          value={pdfTargetKB}
+                          onChange={(e) => setPdfTargetKB(Math.max(20, parseInt(e.target.value, 10) || 200))}
+                          className="w-20 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                        />
+                        <span className="text-xs text-slate-400 font-semibold">KB</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {pdfCompressionPreset === 'custom' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>JPEG Quality</span>
+                        <span className="text-amber-400 font-bold">{pdfCustomQuality}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="20"
+                        max="95"
+                        value={pdfCustomQuality}
+                        onChange={(e) => setPdfCustomQuality(parseInt(e.target.value, 10))}
+                        className="w-full accent-amber-500 cursor-pointer"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>Resolution Scale</span>
+                        <span className="text-amber-400 font-bold">{pdfCustomScale}% ({Math.round(pdfCustomScale * 0.72)} dpi)</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="40"
+                        max="180"
+                        step="5"
+                        value={pdfCustomScale}
+                        onChange={(e) => setPdfCustomScale(parseInt(e.target.value, 10))}
+                        className="w-full accent-amber-500 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {pdfCompressionPreset !== 'lossless' && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300 pt-2 border-t border-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pdfGrayscale}
+                      onChange={(e) => setPdfGrayscale(e.target.checked)}
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                    <span>Convert to Grayscale (smaller size, great for scanned docs & bills)</span>
+                  </label>
+                )}
               </div>
 
               {/* Progress Indicator */}
               {isCompressingPdf && (
-                <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800 text-center space-y-2">
-                  <div className="w-8 h-8 border-3 border-amber-500/20 border-t-amber-500 rounded-full animate-spin mx-auto"></div>
-                  <p className="text-xs text-slate-300 font-semibold">
-                    Compressing page {pdfProgress.current} of {pdfProgress.total}...
-                  </p>
+                <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-slate-300 font-semibold">
+                    <span>{pdfProgress.status || `Compressing page ${pdfProgress.current} of ${pdfProgress.total}...`}</span>
+                    <span className="font-mono text-amber-400">
+                      {pdfProgress.total > 0 ? Math.round((pdfProgress.current / pdfProgress.total) * 100) : 0}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-amber-500 transition-all"
+                      style={{ width: `${pdfProgress.total > 0 ? Math.max(5, Math.round((pdfProgress.current / pdfProgress.total) * 100)) : 20}%` }}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -599,7 +718,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
                     </span>
                   </div>
 
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setIsPdfPreviewOpen(true)}
@@ -611,10 +730,20 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
 
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={() => shareDocument(compressedPdfBytes, compressedPdfName || `${pdfFile.name.replace(/\.pdf$/i, '')}_compressed.pdf`)}
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer min-h-[36px] flex items-center space-x-1"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Share</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={async () => {
                         triggerHaptic(25);
-                        downloadFile(compressedPdfBytes, `${pdfFile.name.replace(/\.pdf$/i, '')}_compressed.pdf`);
-                        showToast('Saved compressed PDF!', 'success');
+                        const name = compressedPdfName || `${pdfFile.name.replace(/\.pdf$/i, '')}_compressed.pdf`;
+                        const res = await downloadFile(compressedPdfBytes, name);
+                        showToast(res.success ? res.message || `Saved ${name}` : 'Could not save file', res.success ? 'success' : 'error');
                       }}
                       className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer min-h-[36px] flex items-center space-x-1"
                     >
@@ -699,23 +828,30 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
                       ))}
                     </div>
 
-                    {/* Custom Input */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="text-xs text-slate-400">Custom Target:</span>
-                      <div className="flex items-center space-x-1.5">
-                        <input
-                          type="number"
-                          min="5"
-                          max="10000"
-                          value={customTargetInput}
-                          onChange={(e) => handleCustomTargetChange(e.target.value)}
-                          className="w-20 bg-slate-900 border border-slate-800 text-slate-100 text-xs px-2.5 py-1.5 rounded-xl focus:outline-none focus:border-amber-500 min-h-[34px]"
-                        />
-                        <span className="text-xs font-bold text-slate-300">KB</span>
+                    {/* Custom Input & Output Format */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-slate-400">Custom Target:</span>
+                        <div className="flex items-center space-x-1.5">
+                          <input
+                            type="number"
+                            min="5"
+                            max="10000"
+                            value={customTargetInput}
+                            onChange={(e) => handleCustomTargetChange(e.target.value)}
+                            className="w-20 bg-slate-900 border border-slate-800 text-slate-100 text-xs px-2.5 py-1.5 rounded-xl focus:outline-none focus:border-amber-500 min-h-[34px]"
+                          />
+                          <span className="text-xs font-bold text-slate-300">KB</span>
+                        </div>
                       </div>
-                      <span className="text-[10px] text-slate-500">
-                        (e.g., 20 for govt forms, 50 for PAN/passport)
-                      </span>
+                      <select
+                        value={format === 'image/webp' ? 'image/webp' : 'image/jpeg'}
+                        onChange={(e) => setFormat(e.target.value as 'image/jpeg' | 'image/webp')}
+                        className="bg-slate-900 border border-slate-800 text-slate-100 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-amber-500 cursor-pointer"
+                      >
+                        <option value="image/jpeg">JPG (Universal)</option>
+                        <option value="image/webp">WebP (Sharper at low KB)</option>
+                      </select>
                     </div>
                   </div>
                 )}
@@ -1011,11 +1147,11 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           isOpen={isPdfPreviewOpen}
           onClose={() => setIsPdfPreviewOpen(false)}
           pdfData={compressedPdfBytes}
-          filename={`${pdfFile?.name.replace(/\.pdf$/i, '') || 'document'}_compressed.pdf`}
+          filename={compressedPdfName || `${pdfFile?.name.replace(/\.pdf$/i, '') || 'document'}_compressed.pdf`}
         />
       )}
 
-      {/* Image Preview Modal */}
+      {/* Image Preview Modal with Before/After Split Comparison */}
       {previewItem && (
         <div
           role="dialog"
@@ -1026,7 +1162,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 shadow-2xl"
+            className="relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 shadow-2xl cursor-default"
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <h4 className="text-sm font-bold text-white truncate">{previewItem.name}</h4>
@@ -1039,13 +1175,50 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
               </button>
             </div>
 
-            <div className="max-h-[60vh] overflow-auto flex items-center justify-center bg-black/40 rounded-2xl p-2">
-              <img
-                src={previewItem.result ? previewItem.result.dataUrl : previewItem.originalUrl}
-                alt="Preview"
-                className="max-w-full max-h-[55vh] object-contain rounded-lg shadow-2xl"
-              />
-            </div>
+            {previewItem.result ? (
+              <div className="space-y-2">
+                <div className="relative max-h-[55vh] h-[45vh] overflow-hidden flex items-center justify-center bg-black/50 rounded-2xl select-none">
+                  <img
+                    src={previewItem.result.dataUrl}
+                    alt="Compressed"
+                    className="w-full h-full object-contain pointer-events-none"
+                  />
+                  <div
+                    className="absolute inset-0 overflow-hidden pointer-events-none"
+                    style={{ clipPath: `inset(0 ${100 - compareSplit}% 0 0)` }}
+                  >
+                    <img
+                      src={previewItem.originalUrl}
+                      alt="Original"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] pointer-events-none"
+                    style={{ left: `${compareSplit}%` }}
+                  />
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold text-white">Original</span>
+                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-amber-600/90 text-[10px] font-bold text-white">Compressed</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={compareSplit}
+                  onChange={(e) => setCompareSplit(parseInt(e.target.value, 10))}
+                  aria-label="Compare original and compressed"
+                  className="w-full accent-amber-500 cursor-pointer"
+                />
+              </div>
+            ) : (
+              <div className="max-h-[60vh] overflow-auto flex items-center justify-center bg-black/40 rounded-2xl p-2">
+                <img
+                  src={previewItem.originalUrl}
+                  alt="Preview"
+                  className="max-w-full max-h-[55vh] object-contain rounded-lg shadow-2xl"
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between text-xs text-slate-400 px-1">
               <span>

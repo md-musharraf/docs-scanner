@@ -174,6 +174,65 @@ export async function ensureJpegOrPngDataUrl(dataUrl: string): Promise<string> {
   });
 }
 
+/** Compute page size and centered draw rect for an image (shared by imagesToPDF & imagesToSearchablePdf) */
+export function computeImagePageLayout(
+  imgWidth: number,
+  imgHeight: number,
+  options: ImageToPdfOptions
+): { pageWidth: number; pageHeight: number; x: number; y: number; drawWidth: number; drawHeight: number; margin: number; availableWidth: number; availableHeight: number } {
+  let pageWidth = PageSizes.A4[0];
+  let pageHeight = PageSizes.A4[1];
+
+  if (options.pageSize === 'a3') {
+    pageWidth = PageSizes.A3[0];
+    pageHeight = PageSizes.A3[1];
+  } else if (options.pageSize === 'a5') {
+    pageWidth = PageSizes.A5[0];
+    pageHeight = PageSizes.A5[1];
+  } else if (options.pageSize === 'letter') {
+    pageWidth = PageSizes.Letter[0];
+    pageHeight = PageSizes.Letter[1];
+  } else if (options.pageSize === 'legal') {
+    pageWidth = PageSizes.Legal[0];
+    pageHeight = PageSizes.Legal[1];
+  } else if (options.pageSize === 'fit') {
+    // Normalize points to standard 150 DPI to prevent 50-inch wide pages
+    const pointScale = imgWidth > 1200 || imgHeight > 1200 ? 72 / 150 : 1.0;
+    pageWidth = Math.round(imgWidth * pointScale + options.margin * 2);
+    pageHeight = Math.round(imgHeight * pointScale + options.margin * 2);
+  }
+
+  const isLandscapeImage = imgWidth > imgHeight;
+  if (options.pageSize !== 'fit') {
+    if (options.orientation === 'auto') {
+      if (isLandscapeImage && pageWidth < pageHeight) {
+        const temp = pageWidth;
+        pageWidth = pageHeight;
+        pageHeight = temp;
+      }
+    } else if (options.orientation === 'landscape' && pageWidth < pageHeight) {
+      const temp = pageWidth;
+      pageWidth = pageHeight;
+      pageHeight = temp;
+    } else if (options.orientation === 'portrait' && pageWidth > pageHeight) {
+      const temp = pageWidth;
+      pageWidth = pageHeight;
+      pageHeight = temp;
+    }
+  }
+
+  const margin = options.margin;
+  const availableWidth = Math.max(10, pageWidth - margin * 2);
+  const availableHeight = Math.max(10, pageHeight - margin * 2);
+  const scale = Math.min(availableWidth / imgWidth, availableHeight / imgHeight);
+  const drawWidth = imgWidth * scale;
+  const drawHeight = imgHeight * scale;
+  const x = margin + (availableWidth - drawWidth) / 2;
+  const y = margin + (availableHeight - drawHeight) / 2;
+
+  return { pageWidth, pageHeight, x, y, drawWidth, drawHeight, margin, availableWidth, availableHeight };
+}
+
 /**
  * Convert an array of image data URLs to a multi-page PDF
  */
@@ -198,58 +257,64 @@ export async function imagesToPDF(
 
       const imgWidth = embeddedImage.width;
       const imgHeight = embeddedImage.height;
+      const layout = computeImagePageLayout(imgWidth, imgHeight, options);
 
-      let pageWidth = PageSizes.A4[0];
-      let pageHeight = PageSizes.A4[1];
-
-      if (options.pageSize === 'letter') {
-        pageWidth = PageSizes.Letter[0];
-        pageHeight = PageSizes.Letter[1];
-      } else if (options.pageSize === 'fit') {
-        // Normalize points to standard 150 DPI to prevent 50-inch wide pages
-        const pointScale = imgWidth > 1200 || imgHeight > 1200 ? 72 / 150 : 1.0;
-        pageWidth = Math.round(imgWidth * pointScale + options.margin * 2);
-        pageHeight = Math.round(imgHeight * pointScale + options.margin * 2);
+      const page = pdfDoc.addPage([layout.pageWidth, layout.pageHeight]);
+      if (options.backgroundColor && options.backgroundColor !== 'white') {
+        const bg =
+          options.backgroundColor === 'black'
+            ? rgb(0.05, 0.05, 0.06)
+            : rgb(0.985, 0.968, 0.93); // cream
+        page.drawRectangle({ x: 0, y: 0, width: layout.pageWidth, height: layout.pageHeight, color: bg });
       }
 
-      const isLandscapeImage = imgWidth > imgHeight;
-      if (options.pageSize !== 'fit') {
-        if (options.orientation === 'auto') {
-          if (isLandscapeImage && pageWidth < pageHeight) {
-            const temp = pageWidth;
-            pageWidth = pageHeight;
-            pageHeight = temp;
-          }
-        } else if (options.orientation === 'landscape' && pageWidth < pageHeight) {
-          const temp = pageWidth;
-          pageWidth = pageHeight;
-          pageHeight = temp;
-        } else if (options.orientation === 'portrait' && pageWidth > pageHeight) {
-          const temp = pageWidth;
-          pageWidth = pageHeight;
-          pageHeight = temp;
+      const useCover = options.fitMode === 'cover' && options.pageSize !== 'fit';
+      if (useCover) {
+        const coverCanvas = document.createElement('canvas');
+        const targetRatio = layout.availableWidth / layout.availableHeight;
+        const imgRatio = imgWidth / imgHeight;
+        const tmpImg = new Image();
+        await new Promise<void>((resolve, reject) => {
+          tmpImg.onload = () => resolve();
+          tmpImg.onerror = () => reject(new Error('Failed to load image for cover fit'));
+          tmpImg.src = safeDataUrl;
+        });
+        let sx = 0;
+        let sy = 0;
+        let sw = tmpImg.naturalWidth;
+        let sh = tmpImg.naturalHeight;
+        if (imgRatio > targetRatio) {
+          sw = Math.round(sh * targetRatio);
+          sx = Math.round((tmpImg.naturalWidth - sw) / 2);
+        } else {
+          sh = Math.round(sw / targetRatio);
+          sy = Math.round((tmpImg.naturalHeight - sh) / 2);
         }
+        coverCanvas.width = Math.max(1, sw);
+        coverCanvas.height = Math.max(1, sh);
+        const cctx = coverCanvas.getContext('2d');
+        if (!cctx) throw new Error('Canvas context unavailable');
+        cctx.fillStyle = '#ffffff';
+        cctx.fillRect(0, 0, coverCanvas.width, coverCanvas.height);
+        cctx.drawImage(tmpImg, sx, sy, sw, sh, 0, 0, coverCanvas.width, coverCanvas.height);
+        const croppedUrl = coverCanvas.toDataURL('image/jpeg', options.quality ?? 0.92);
+        coverCanvas.width = 0;
+        coverCanvas.height = 0;
+        const croppedEmbed = await pdfDoc.embedJpg(croppedUrl);
+        page.drawImage(croppedEmbed, {
+          x: layout.margin,
+          y: layout.margin,
+          width: layout.availableWidth,
+          height: layout.availableHeight,
+        });
+      } else {
+        page.drawImage(embeddedImage, {
+          x: layout.x,
+          y: layout.y,
+          width: layout.drawWidth,
+          height: layout.drawHeight,
+        });
       }
-
-      const page = pdfDoc.addPage([pageWidth, pageHeight]);
-      const margin = options.margin;
-
-      const availableWidth = Math.max(10, pageWidth - margin * 2);
-      const availableHeight = Math.max(10, pageHeight - margin * 2);
-
-      const scale = Math.min(availableWidth / imgWidth, availableHeight / imgHeight);
-      const drawWidth = imgWidth * scale;
-      const drawHeight = imgHeight * scale;
-
-      const x = margin + (availableWidth - drawWidth) / 2;
-      const y = margin + (availableHeight - drawHeight) / 2;
-
-      page.drawImage(embeddedImage, {
-        x,
-        y,
-        width: drawWidth,
-        height: drawHeight,
-      });
     }
 
     const saved = await pdfDoc.save();
@@ -317,21 +382,41 @@ export async function addWatermarkToPDF(
 
     for (const page of pages) {
       const view = visualFrame(page);
-      // Start point that centers the rotated text on the visible page
-      const { x, y } = view.toPdf(
-        view.width / 2 - (textWidth * cosA - textHeight * sinA) / 2,
-        view.height / 2 - (textWidth * sinA + textHeight * cosA) / 2
-      );
+      if (options.tiled) {
+        const stepX = Math.max(120, textWidth + 70);
+        const stepY = Math.max(95, fontSize * 3.1);
+        for (let row = 0, vy = 24; vy < view.height + stepY; row++, vy += stepY) {
+          const xOffset = (row % 2) * (stepX / 2) - stepX / 2;
+          for (let vx = xOffset; vx < view.width + stepX; vx += stepX) {
+            const { x, y } = view.toPdf(vx, vy);
+            page.drawText(options.text, {
+              x,
+              y,
+              size: fontSize,
+              font,
+              color,
+              opacity,
+              rotate: degrees(angleDeg + view.rotate.angle),
+            });
+          }
+        }
+      } else {
+        // Start point that centers the rotated text on the visible page
+        const { x, y } = view.toPdf(
+          view.width / 2 - (textWidth * cosA - textHeight * sinA) / 2,
+          view.height / 2 - (textWidth * sinA + textHeight * cosA) / 2
+        );
 
-      page.drawText(options.text, {
-        x,
-        y,
-        size: fontSize,
-        font,
-        color,
-        opacity,
-        rotate: degrees(angleDeg + view.rotate.angle),
-      });
+        page.drawText(options.text, {
+          x,
+          y,
+          size: fontSize,
+          font,
+          color,
+          opacity,
+          rotate: degrees(angleDeg + view.rotate.angle),
+        });
+      }
     }
 
     const saved = await pdfDoc.save();
@@ -469,14 +554,16 @@ export async function updatePDFMetadata(
  * Compress an entire PDF document by downsampling/re-encoding pages to target resolution and quality
  */
 export async function compressPDFDocument(
-  pdfBuffer: ArrayBuffer,
+  pdfBuffer: ArrayBuffer | Uint8Array,
   options: PdfCompressionOptions = { quality: 0.75, scale: 1.0 },
   onProgress?: (current: number, total: number) => void
 ): Promise<Uint8Array> {
   logger.time('CompressPDF');
   try {
     const scale = options.scale || 1.0;
-    const pages = await renderAllPdfPages(pdfBuffer, scale, onProgress, 'jpeg');
+    const quality = options.quality !== undefined ? options.quality : 0.75;
+    const grayscale = !!options.grayscale;
+    const pages = await renderAllPdfPages(pdfBuffer, scale, onProgress, 'jpeg', quality, grayscale);
 
     if (pages.length === 0) {
       throw new Error('No pages rendered for compression');
@@ -495,13 +582,64 @@ export async function compressPDFDocument(
       pdfPage.drawImage(jpgImage, { x: 0, y: 0, width, height });
     }
 
-    const saved = await compressedPdf.save();
+    const saved = await compressedPdf.save({ useObjectStreams: true });
     logger.timeEnd('PdfEngine', 'CompressPDF');
     return saved;
   } catch (err) {
     logger.error('PdfEngine', 'Error compressing PDF', err);
     throw err;
   }
+}
+
+/**
+ * Lossless PDF optimization: rewrites using compressed object streams without rasterizing text or vectors.
+ */
+export async function optimizePDFLossless(pdfBuffer: ArrayBuffer | Uint8Array): Promise<Uint8Array> {
+  logger.time('OptimizePDFLossless');
+  try {
+    const pdfDoc = await loadPdfForEditing(pdfBuffer);
+    const saved = await pdfDoc.save({ useObjectStreams: true });
+    logger.timeEnd('PdfEngine', 'OptimizePDFLossless');
+    return saved;
+  } catch (err) {
+    logger.error('PdfEngine', 'Error optimizing PDF losslessly', err);
+    throw err;
+  }
+}
+
+/**
+ * Compress a PDF to stay at or under a target KB budget by adapting quality and render scale.
+ * Useful for upload portals with strict file limits (e.g., 200 KB, 500 KB, 1 MB).
+ */
+export async function compressPdfToTargetKB(
+  pdfBuffer: ArrayBuffer | Uint8Array,
+  targetKB: number,
+  options: { grayscale?: boolean } = {},
+  onProgress?: (current: number, total: number, status?: string) => void
+): Promise<Uint8Array> {
+  const targetBytes = Math.max(10, targetKB) * 1024;
+  const attempts: { scale: number; quality: number }[] = [
+    { scale: 1.25, quality: 0.82 },
+    { scale: 1.0, quality: 0.72 },
+    { scale: 0.85, quality: 0.62 },
+    { scale: 0.75, quality: 0.52 },
+    { scale: 0.6, quality: 0.45 },
+    { scale: 0.5, quality: 0.35 },
+    { scale: 0.4, quality: 0.28 },
+  ];
+
+  let smallest: Uint8Array | null = null;
+  for (let i = 0; i < attempts.length; i++) {
+    const { scale, quality } = attempts[i];
+    const bytes = await compressPDFDocument(
+      pdfBuffer,
+      { scale, quality, grayscale: options.grayscale },
+      (cur, tot) => onProgress?.(cur, tot, `Pass ${i + 1}: ${Math.round(quality * 100)}% quality @ ${Math.round(scale * 72)} dpi`)
+    );
+    if (!smallest || bytes.byteLength < smallest.byteLength) smallest = bytes;
+    if (bytes.byteLength <= targetBytes) return bytes;
+  }
+  return smallest!;
 }
 
 /**

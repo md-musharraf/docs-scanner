@@ -23,9 +23,11 @@ export interface ImageEnhanceOptions {
 }
 
 export interface ImageToPdfOptions {
-  pageSize: 'a4' | 'letter' | 'fit';
+  pageSize: 'a4' | 'a3' | 'a5' | 'letter' | 'legal' | 'fit';
   orientation: 'portrait' | 'landscape' | 'auto';
   margin: number; // points
+  fitMode?: 'contain' | 'cover';
+  backgroundColor?: 'white' | 'cream' | 'black';
   quality?: number;
 }
 
@@ -35,6 +37,7 @@ export interface WatermarkOptions {
   opacity?: number;
   color?: { r: number; g: number; b: number };
   angle?: number;
+  tiled?: boolean;
 }
 
 export type PageNumberPosition =
@@ -66,6 +69,7 @@ export interface PdfCompressionOptions {
   quality?: number; // 0.1 to 0.95
   scale?: number;   // 0.5 to 1.5
   targetKB?: number;
+  grayscale?: boolean;
 }
 
 export interface RenderedPage {
@@ -75,7 +79,7 @@ export interface RenderedPage {
   height: number;
 }
 
-export type DocumentCategory = 'scan' | 'compress' | 'merge' | 'split' | 'tools' | 'convert' | 'sign' | 'imported';
+export type DocumentCategory = 'scan' | 'compress' | 'merge' | 'split' | 'tools' | 'convert' | 'sign' | 'imported' | 'ocr';
 
 export interface SavedDocumentMetadata {
   id: string;

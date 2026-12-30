@@ -11,6 +11,10 @@ import {
   ChevronRight,
   RotateCw,
   Sparkles,
+  ScanSearch,
+  Copy,
+  ScanText,
+  X,
 } from 'lucide-react';
 import type { ScannerFilter, ScannedPageItem } from '../../core/types';
 import { APP_CONFIG } from '../../core/constants';
@@ -26,6 +30,9 @@ import { fileToDataUrl, generateDocumentThumbnail } from '../../utils/fileUtils'
 import { DocNameInput } from '../common/DocNameInput';
 import { ActionButton } from '../common/ActionButton';
 import { imagesToPDF } from '../../lib/pdfEngine';
+import { imagesToSearchablePdf } from '../../lib/docImport';
+import { recognizeText } from '../../lib/ocr';
+import { useSettings } from '../../core/settings';
 import { saveDocumentLocally } from '../../lib/storage';
 import {
   autoDetectDocumentCorners,
@@ -46,6 +53,7 @@ interface CameraScannerProps {
 
 export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved }) => {
   const { showToast } = useToast();
+  const { ocrLanguages } = useSettings();
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -59,6 +67,10 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
   const [isCapturing, setIsCapturing] = useState(false);
   const [showShutterFlash, setShowShutterFlash] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [makeSearchable, setMakeSearchable] = useState(false);
+  const [ocrProgressText, setOcrProgressText] = useState<string | null>(null);
+  const [quickOcrText, setQuickOcrText] = useState<string | null>(null);
+  const [isExtractingOcr, setIsExtractingOcr] = useState(false);
   const [docName, setDocName] = useState(() => generateDefaultDocName('Scan'));
 
   // Crop & Light Adjustment Modal State
@@ -333,15 +345,60 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
     showToast('Page removed', 'info');
   };
 
+  const handleDuplicatePage = (idx: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerHaptic(15);
+    const src = pages[idx];
+    if (!src) return;
+    setPages((prev) => [
+      ...prev.slice(0, idx + 1),
+      { ...src, id: `page_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` },
+      ...prev.slice(idx + 1),
+    ]);
+  };
+
+  const handleQuickOcr = async () => {
+    if (!pages.length || isExtractingOcr) return;
+    setIsExtractingOcr(true);
+    setOcrProgressText('Running offline OCR…');
+    try {
+      const langs = ocrLanguages.length ? ocrLanguages : ['eng'];
+      const parts: string[] = [];
+      for (let i = 0; i < pages.length; i++) {
+        setOcrProgressText(`Reading page ${i + 1} of ${pages.length}…`);
+        const res = await recognizeText(pages[i].processedDataUrl, langs, { preprocess: true });
+        if (res.text) parts.push(pages.length > 1 ? `--- Page ${i + 1} ---\n${res.text}` : res.text);
+      }
+      setQuickOcrText(parts.join('\n\n').trim() || 'No readable text found.');
+      showToast('Text extracted from scanned pages', 'success');
+    } catch (err) {
+      logger.error('CameraScanner', 'Quick OCR failed', err);
+      showToast('Could not extract text from scans', 'error');
+    } finally {
+      setIsExtractingOcr(false);
+      setOcrProgressText(null);
+    }
+  };
+
   const handleExportPDF = async () => {
     if (pages.length === 0) return;
     setExportingPdf(true);
     try {
-      const pdfBytes = await imagesToPDF(
-        pages.map((p) => ({ dataUrl: p.processedDataUrl })),
-        // auto: a page rotated to landscape gets a landscape sheet instead of being shrunk
-        { pageSize: 'a4', orientation: 'auto', margin: 15 }
-      );
+      const imgList = pages.map((p) => ({ dataUrl: p.processedDataUrl }));
+      let pdfBytes: Uint8Array;
+      if (makeSearchable) {
+        const res = await imagesToSearchablePdf(imgList, {
+          pageSize: 'a4',
+          orientation: 'auto',
+          margin: 15,
+          langs: ocrLanguages.length ? ocrLanguages : ['eng'],
+          preprocess: true,
+          onStatus: (msg) => setOcrProgressText(msg),
+        });
+        pdfBytes = res.bytes;
+      } else {
+        pdfBytes = await imagesToPDF(imgList, { pageSize: 'a4', orientation: 'auto', margin: 15 });
+      }
 
       const finalName = ensurePdfExtension(docName, 'Scan');
 
@@ -350,7 +407,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         sizeBytes: pdfBytes.byteLength,
         pageCount: pages.length,
         thumbnailUrl: await generateDocumentThumbnail(pdfBytes, ''),
-        category: 'scan',
+        category: makeSearchable ? 'ocr' : 'scan',
         data: pdfBytes,
       });
 
@@ -358,13 +415,14 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
 
       setGeneratedPdf(pdfBytes);
       setIsPreviewOpen(true);
-      showToast('PDF created successfully!', 'success');
+      showToast(makeSearchable ? 'Searchable PDF created!' : 'PDF created successfully!', 'success');
       triggerCelebration();
     } catch (err) {
       logger.error('CameraScanner', 'Error generating PDF', err);
       showToast('Error generating PDF', 'error');
     } finally {
       setExportingPdf(false);
+      setOcrProgressText(null);
     }
   };
 
@@ -380,18 +438,38 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         />
 
         {pages.length > 0 && (
-          <div className="flex items-center space-x-2">
-            <span className="text-xs font-bold px-3 py-1.5 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-xl">
-              {pages.length} {pages.length === 1 ? 'page' : 'pages'}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={makeSearchable}
+                onChange={(e) => setMakeSearchable(e.target.checked)}
+                className="w-3.5 h-3.5 accent-cyan-500"
+              />
+              <ScanSearch className="w-3.5 h-3.5 text-cyan-400" />
+              <span>OCR</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleQuickOcr}
+              disabled={isExtractingOcr || exportingPdf}
+              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-cyan-600/20 border border-cyan-500/30 text-cyan-300 cursor-pointer disabled:opacity-50"
+              title="Extract text from scans"
+            >
+              <ScanText className="w-3.5 h-3.5" />
+              <span>Text</span>
+            </button>
+            <span className="text-xs font-bold px-2.5 py-1.5 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-xl">
+              {pages.length}p
             </span>
             <ActionButton
               onClick={handleExportPDF}
               isLoading={exportingPdf}
-              loadingText="Saving..."
+              loadingText={ocrProgressText || 'Saving...'}
               variant="primary"
               size="sm"
             >
-              Done & Save PDF
+              Save PDF
             </ActionButton>
           </div>
         )}
@@ -595,6 +673,15 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
 
                   <button
                     type="button"
+                    onClick={(e) => handleDuplicatePage(idx, e)}
+                    className="p-1 rounded text-slate-400 hover:text-blue-400 cursor-pointer min-w-[24px] min-h-[24px] flex items-center justify-center"
+                    title="Duplicate page"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={(e) => handleDeletePage(idx, e)}
                     className="p-1 rounded text-red-400 hover:text-red-300 hover:bg-red-500/10 cursor-pointer min-w-[24px] min-h-[24px] flex items-center justify-center"
                     title="Delete page"
@@ -633,6 +720,52 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         pdfData={generatedPdf}
         filename={ensurePdfExtension(docName, 'Scan')}
       />
+
+      {/* Quick OCR Extracted Text Modal */}
+      {quickOcrText !== null && (
+        <div
+          className="fixed inset-0 z-[85] bg-black/60 flex items-end sm:items-center justify-center"
+          onClick={() => setQuickOcrText(null)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Extracted OCR text"
+            onClick={(e) => e.stopPropagation()}
+            className="theme-panel w-full sm:max-w-lg bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-3 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)]"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-white">Extracted Text (Offline OCR)</h4>
+              <button type="button" onClick={() => setQuickOcrText(null)} aria-label="Close" className="p-2 rounded-full text-slate-400 hover:bg-slate-800 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              value={quickOcrText}
+              onChange={(e) => setQuickOcrText(e.target.value)}
+              className="w-full h-56 bg-slate-950 border border-slate-800 rounded-2xl p-3 text-xs sm:text-sm text-slate-100 focus:outline-none select-text"
+            />
+            <div className="flex justify-end gap-2">
+              <ActionButton
+                variant="cyan"
+                size="sm"
+                icon={Copy}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(quickOcrText);
+                    showToast('Copied text to clipboard', 'success');
+                  } catch {
+                    showToast('Long-press the text to copy', 'info');
+                  }
+                }}
+              >
+                Copy Text
+              </ActionButton>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         isOpen={confirmClear}

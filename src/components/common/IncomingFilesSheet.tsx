@@ -15,8 +15,8 @@ interface IncomingFilesSheetProps {
   source?: 'external' | 'library';
 }
 
-const PDF_TOOLS = ['editpdf', 'docedit', 'sign', 'resize', 'protect', 'merge', 'split', 'organize', 'pdf2text', 'ocrpdf', 'pdf2img', 'watermark'];
-const IMAGE_TOOLS = ['img2pdf', 'docedit', 'resize'];
+const PDF_TOOLS = ['ocr', 'editpdf', 'docedit', 'sign', 'resize', 'protect', 'merge', 'split', 'organize', 'idcard', 'pdf2text', 'ocrpdf', 'pdf2img', 'watermark'];
+const IMAGE_TOOLS = ['ocr', 'img2pdf', 'ocrpdf', 'idcard', 'docedit', 'resize'];
 const WORD_TOOLS = ['docedit'];
 
 const isWord = (f: File) => /\.docx$/i.test(f.name) || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

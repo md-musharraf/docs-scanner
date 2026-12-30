@@ -19,6 +19,8 @@ import {
   FilePen,
   FileText,
   ScanSearch,
+  ScanText,
+  IdCard,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -42,6 +44,8 @@ export type ActiveTab =
   | 'unlock'
   | 'pdf2text'
   | 'ocrpdf'
+  | 'ocr'
+  | 'idcard'
   | 'editpdf'
   | 'docedit';
 
@@ -102,12 +106,22 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'img2pdf',
     title: 'Images to PDF',
-    description: 'Turn gallery photos into a multi-page A4 or Letter PDF',
+    description: 'Turn photos into PDFs with filters, crop, compression, OCR & password lock',
     icon: FileStack,
     group: 'create',
     color: 'emerald',
     route: { tab: 'img2pdf' },
-    keywords: 'jpg png photo picture gallery convert',
+    keywords: 'jpg png photo picture gallery convert filter compress ocr password',
+  },
+  {
+    id: 'idcard',
+    title: 'ID Card & Layout',
+    description: 'Put front & back ID cards on one A4 page, or print 2/4 PDF pages per sheet',
+    icon: IdCard,
+    group: 'create',
+    color: 'indigo',
+    route: { tab: 'idcard' },
+    keywords: 'id card aadhaar pan front back kyc nup 2up 4up handout print layout',
   },
   {
     id: 'text2pdf',
@@ -250,9 +264,19 @@ export const TOOLS: ToolDefinition[] = [
     keywords: 'text copy extract words txt ocr',
   },
   {
+    id: 'ocr',
+    title: 'OCR Text Scanner',
+    description: 'Extract editable text from photos or PDFs with confidence review & .docx export',
+    icon: ScanText,
+    group: 'convert',
+    color: 'cyan',
+    route: { tab: 'ocr' },
+    keywords: 'ocr image to text photo scan recognize extract copy docx hindi english',
+  },
+  {
     id: 'ocrpdf',
     title: 'Searchable PDF',
-    description: 'Make scanned PDFs searchable and copyable with offline OCR',
+    description: 'Make scanned PDFs or photos searchable and copyable with offline OCR',
     icon: ScanSearch,
     group: 'convert',
     color: 'teal',

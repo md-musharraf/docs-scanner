@@ -6,14 +6,15 @@ import { PDF20, encodeRevision6Password } from '/node_modules/@cantoo/pdf-lib/es
 import * as E from '../src/lib/pdfEngine.ts';
 import * as C from '../src/lib/pdfCreate.ts';
 import * as S from '../src/lib/pdfSecurity.ts';
-import { extractPdfText } from '../src/lib/pdfText.ts';
+import { extractPdfText, searchPdfPages } from '../src/lib/pdfText.ts';
 import { renderPdfPage, openPdf } from '../src/lib/pdfRenderer.ts';
 import { docxToBlocks, blocksToDocx } from '../src/lib/docx.ts';
 import { documentToPDF } from '../src/lib/docPdf.ts';
 import { sanitizeHtml, htmlToBlocks, blocksToHtml } from '../src/lib/richText.ts';
 import { groupTextLines, applyPdfEdits, ocrToLines } from '../src/lib/pdfEdit.ts';
-import { recognizeText } from '../src/lib/ocr.ts';
-import { makeSearchablePdf } from '../src/lib/docImport.ts';
+import { recognizeText, computeOcrStats, preprocessCanvasForOcr } from '../src/lib/ocr.ts';
+import { makeSearchablePdf, imagesToSearchablePdf } from '../src/lib/docImport.ts';
+import { createIdCardPDF, createNUpPDF } from '../src/lib/pdfLayout.ts';
 import { estimatePerspectiveDimensions } from '../src/utils/geometry.ts';
 import { autoDetectDocumentCorners } from '../src/lib/perspectiveTransform.ts';
 import { compressImageToTargetKB } from '../src/services/imageCompressor.ts';
@@ -639,6 +640,124 @@ await check('file names from other apps cannot leave the save folder', async () 
   }
   const long = sanitizeFilename(`${'x'.repeat(120)}.pdf`);
   assert(long.length <= 80 && long.endsWith('.pdf'), `long name lost its extension: ${long}`);
+});
+
+await check('compressPDFDocument respects quality & grayscale and compressPdfToTargetKB fits budget', async () => {
+  const c = document.createElement('canvas');
+  c.width = 1400;
+  c.height = 1000;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 1400, 1000);
+  g.addColorStop(0, '#ff3300');
+  g.addColorStop(0.5, '#33aa55');
+  g.addColorStop(1, '#2244cc');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 1400, 1000);
+  // Add textured noise so JPEG quality actually shifts byte size sharply
+  const img = x.getImageData(0, 0, 1400, 1000);
+  let seed = 7;
+  for (let i = 0; i < img.data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647;
+    const n = (seed / 2147483647 - 0.5) * 40;
+    img.data[i] = Math.min(255, Math.max(0, img.data[i] + n));
+    img.data[i + 1] = Math.min(255, Math.max(0, img.data[i + 1] + n));
+    img.data[i + 2] = Math.min(255, Math.max(0, img.data[i + 2] + n));
+  }
+  x.putImageData(img, 0, 0);
+  const srcPdf = await E.imagesToPDF([{ dataUrl: c.toDataURL('image/png') }], { pageSize: 'a4', orientation: 'landscape', margin: 0 });
+  const hi = await E.compressPDFDocument(srcPdf, { scale: 1.0, quality: 0.92 });
+  const lo = await E.compressPDFDocument(srcPdf, { scale: 1.0, quality: 0.35 });
+  assert(lo.byteLength < hi.byteLength * 0.65, `quality ignored: hi=${hi.byteLength}, lo=${lo.byteLength}`);
+  const gray = await E.compressPDFDocument(srcPdf, { scale: 1.0, quality: 0.7, grayscale: true });
+  const rendered = await renderPdfPage(gray, 1, 0.2, 'png');
+  const gImg = new Image();
+  await new Promise((r, rej) => { gImg.onload = r; gImg.onerror = rej; gImg.src = rendered.dataUrl; });
+  const gc = document.createElement('canvas');
+  gc.width = gImg.width; gc.height = gImg.height;
+  const gx = gc.getContext('2d'); gx.drawImage(gImg, 0, 0);
+  const px = gx.getImageData(Math.floor(gc.width / 2), Math.floor(gc.height / 2), 1, 1).data;
+  assert(Math.abs(px[0] - px[1]) <= 4 && Math.abs(px[1] - px[2]) <= 4, `not grayscale: ${Array.from(px)}`);
+  const fitted = await E.compressPdfToTargetKB(srcPdf, 120, { grayscale: true });
+  assert(fitted.byteLength <= 120 * 1024, `target KB overshoot: ${Math.round(fitted.byteLength / 1024)} KB`);
+  const opt = await E.optimizePDFLossless(FIX);
+  assert((await summary(opt)).length === 5, 'lossless optimize broke pages');
+});
+
+await check('imagesToPDF supports A3/A5/Legal, cover fit & cream/black background', async () => {
+  const imgs = [{ dataUrl: makeImage(400, 300, 'image/png') }];
+  const dims = async (opt) => (await layout(await E.imagesToPDF(imgs, opt))).map((p) => `${Math.round(p.w)}x${Math.round(p.h)}`).join();
+  assert((await dims({ pageSize: 'a5', orientation: 'portrait', margin: 10 })) === '420x595', 'a5');
+  assert((await dims({ pageSize: 'legal', orientation: 'portrait', margin: 10 })) === '612x1008', 'legal');
+  assert((await dims({ pageSize: 'a3', orientation: 'landscape', margin: 0, fitMode: 'cover', backgroundColor: 'cream' })) === '1191x842', 'a3 cover');
+});
+
+await check('tiled watermark draws multiple instances across the page', async () => {
+  const out = await E.addWatermarkToPDF(buf(FIX), { text: 'COPY', tiled: true, opacity: 0.2, fontSize: 28, angle: -30 });
+  const pages = await layout(out);
+  const count = pages[0].items.filter((i) => i.s === 'COPY').length;
+  assert(count >= 6, `expected tiled watermark >= 6 instances, got ${count}`);
+});
+
+await check('ID Card PDF & N-Up (2-up / 4-up) preserve rotations and page counts', async () => {
+  const card = makeImage(300, 190, 'image/png');
+  const idPdf = await createIdCardPDF({
+    frontDataUrl: card,
+    backDataUrl: card,
+    layout: 'stacked',
+    border: true,
+    watermarkText: 'FOR KYC ONLY',
+    title: 'Sample ID',
+    pageSize: 'a4',
+  });
+  const idLayout = await layout(idPdf);
+  assert(idLayout.length === 1 && Math.round(idLayout[0].w) === 595 && Math.round(idLayout[0].h) === 842, 'id card A4');
+  assert(idLayout[0].items.some((i) => i.s === 'Sample ID'), 'id card title missing');
+  assert(idLayout[0].items.some((i) => i.s === 'FOR KYC ONLY'), 'id card watermark missing');
+
+  const n2 = await createNUpPDF(buf(UPRIGHT), { perSheet: 2, pageSize: 'a4', orientation: 'landscape', border: true });
+  const n2Layout = await layout(n2);
+  assert(n2Layout.length === 2 && Math.round(n2Layout[0].w) === 842 && Math.round(n2Layout[0].h) === 595, `2-up sheets: ${n2Layout.length}`);
+  assert(n2Layout[0].items.every((i) => i.ang === 0) && n2Layout[1].items.every((i) => i.ang === 0), `2-up rotated text tilted: ${JSON.stringify(n2Layout)}`);
+  assert(n2Layout[0].items.some((i) => i.s.includes('Upright 0')) && n2Layout[0].items.some((i) => i.s.includes('Upright 90')), '2-up missing page 1/2');
+  assert(n2Layout[1].items.some((i) => i.s.includes('Upright 180')) && n2Layout[1].items.some((i) => i.s.includes('Upright 270')), '2-up missing page 3/4');
+
+  const n4 = await createNUpPDF(buf(FIX), { perSheet: 4, pageSize: 'a4', orientation: 'portrait', border: false });
+  assert((await layout(n4)).length === 2, '4-up should produce 2 sheets for 5 pages');
+});
+
+await check('OCR preprocess inverts dark-mode text & imagesToSearchablePdf + searchPdfPages + stats work', async () => {
+  const dark = document.createElement('canvas');
+  dark.width = 700; dark.height = 180;
+  const dx = dark.getContext('2d');
+  dx.fillStyle = '#111827';
+  dx.fillRect(0, 0, 700, 180);
+  dx.fillStyle = '#f8fafc';
+  dx.font = '42px Arial';
+  dx.fillText('Dark Mode OCR 987', 30, 105);
+  const prep = preprocessCanvasForOcr(dark);
+  assert(prep.width >= 1200, `expected upscale for tiny image, got ${prep.width}`);
+  const corner = prep.getContext('2d').getImageData(4, 4, 1, 1).data;
+  assert(corner[0] > 200, `dark background should invert to white paper, got ${corner[0]}`);
+  prep.width = 0; prep.height = 0;
+
+  const res = await recognizeText(dark, ['eng'], { psm: 'single_block', preprocess: true });
+  assert(/Dark Mode OCR 987/i.test(res.text), `dark OCR failed: ${JSON.stringify(res.text)}`);
+  const stats = computeOcrStats(res.lines);
+  assert(stats.wordCount >= 3 && stats.avgConfidence > 50, JSON.stringify(stats));
+
+  const imgPdf = await imagesToSearchablePdf([{ dataUrl: dark.toDataURL('image/png') }], {
+    pageSize: 'a4',
+    orientation: 'landscape',
+    margin: 10,
+    langs: ['eng'],
+    preprocess: true,
+  });
+  const pages = await extractPdfText(imgPdf.bytes);
+  const matches = searchPdfPages(pages, '987');
+  assert(matches.length >= 1 && matches[0].pageNumber === 1, `searchPdfPages failed: ${JSON.stringify(pages)}`);
+
+  const forced = await makeSearchablePdf(imgPdf.bytes, { langs: ['eng'], forceOcr: true });
+  assert(forced.ocrPages === 1, 'forceOcr should re-OCR pages with existing text');
 });
 
 const failed = results.filter((r) => !r.ok);

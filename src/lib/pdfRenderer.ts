@@ -74,13 +74,29 @@ async function renderLoadedPage(
   pageNumber: number,
   scale: number,
   format: 'jpeg' | 'png',
-  extraRotation = 0
+  extraRotation = 0,
+  jpegQuality: number = APP_CONFIG.defaultJpegQuality,
+  grayscale = false
 ): Promise<RenderedPage> {
   const canvas = await renderPageCanvas(pdf, pageNumber, scale, extraRotation);
   try {
+    if (grayscale) {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+          d[i] = g;
+          d[i + 1] = g;
+          d[i + 2] = g;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+    }
     const dataUrl = format === 'png'
       ? canvas.toDataURL('image/png')
-      : canvas.toDataURL('image/jpeg', APP_CONFIG.defaultJpegQuality);
+      : canvas.toDataURL('image/jpeg', Math.min(0.98, Math.max(0.1, jpegQuality)));
     // Exact (fractional) viewport size, so callers can recover the page size in points
     const page = await pdf.getPage(pageNumber);
     const { width, height } = page.getViewport({ scale, rotation: (page.rotate + extraRotation) % 360 });
@@ -215,7 +231,9 @@ export async function renderAllPdfPages(
   data: ArrayBuffer | Uint8Array,
   scale: number = APP_CONFIG.highResScale,
   onProgress?: (current: number, total: number) => void,
-  format: 'jpeg' | 'png' = 'jpeg'
+  format: 'jpeg' | 'png' = 'jpeg',
+  jpegQuality: number = APP_CONFIG.defaultJpegQuality,
+  grayscale = false
 ): Promise<RenderedPage[]> {
   logger.time('RenderAllPdfPages');
   const loadingTask = loadPdfDocument(data);
@@ -226,7 +244,7 @@ export async function renderAllPdfPages(
     const total = pdf.numPages;
 
     for (let i = 1; i <= total; i++) {
-      pages.push(await renderLoadedPage(pdf, i, scale, format));
+      pages.push(await renderLoadedPage(pdf, i, scale, format, 0, jpegQuality, grayscale));
       onProgress?.(i, total);
     }
 
