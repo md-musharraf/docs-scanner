@@ -79,6 +79,7 @@ const makeImageId = () => `img_${nextImageSeq++}`;
 async function recompressDataUrl(dataUrl: string, quality: number, maxDim: number): Promise<string> {
   if (quality >= 0.94 && /^data:image\/(jpe?g|png)/i.test(dataUrl)) return dataUrl;
   const img = await loadImageElement(dataUrl);
+  if (img.naturalWidth <= 0 || img.naturalHeight <= 0) return dataUrl;
   const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth, img.naturalHeight));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -744,6 +745,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
       <CropModal
         isOpen={cropIndex !== null}
         imageSrc={cropIndex !== null ? images[cropIndex]?.originalDataUrl ?? null : null}
+        defaultFilter="original"
         onClose={() => setCropIndex(null)}
         onApplyCrop={(processedDataUrl, originalDataUrl, filter) => {
           if (cropIndex === null) return;

@@ -517,6 +517,7 @@ export const IdCardLayoutTool: React.FC<IdCardLayoutToolProps> = ({ onDocumentSa
       <CropModal
         isOpen={cropTarget !== null}
         imageSrc={cropTarget === 'front' ? front?.originalDataUrl ?? null : cropTarget === 'back' ? back?.originalDataUrl ?? null : null}
+        defaultFilter="original"
         onClose={() => setCropTarget(null)}
         onApplyCrop={(processedDataUrl, originalDataUrl, filter) => {
           const item: CardSide = { dataUrl: processedDataUrl, originalDataUrl, filter };

@@ -24,7 +24,7 @@ export const dist = euclideanDistance;
  */
 export function autoDetectDocumentCorners(
   canvas: HTMLCanvasElement,
-  fallbackMargin: number = 0.03
+  fallbackMargin: number = 0
 ): CornerQuad {
   logger.time('AutoDetectCorners');
   const width = canvas.width;
@@ -173,9 +173,11 @@ export function autoDetectDocumentCorners(
     if (region) candidates.push(region);
   }
 
-  // 6. Snap each onto the paper edges; keep the one whose border best separates paper from background
+  // 6. Snap each onto the paper edges; keep the one whose border best separates paper from background.
+  // Require meaningful contrast (>= 8) so a full-bleed card, shadowed page, or internal colored
+  // header is never sliced off by a weak/zero-contrast candidate quad.
   let detectedQuad: CornerQuad | null = null;
-  let bestContrast = -Infinity;
+  let bestContrast = 8;
   for (const rough of candidates) {
     // A badly placed corner skews both of its sides; a second pass straightens them out
     let pts = rough;

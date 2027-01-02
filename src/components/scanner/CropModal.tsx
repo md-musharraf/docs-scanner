@@ -30,6 +30,7 @@ import { logger } from '../../core/logger';
 interface CropModalProps {
   isOpen: boolean;
   imageSrc: string | null;
+  defaultFilter?: ScannerFilter;
   onClose: () => void;
   onApplyCrop: (processedDataUrl: string, originalDataUrl: string, filter: ScannerFilter) => void;
 }
@@ -42,6 +43,25 @@ type DragTarget =
 export const CropModal: React.FC<CropModalProps> = ({
   isOpen,
   imageSrc,
+  defaultFilter = 'magic_color',
+  onClose,
+  onApplyCrop,
+}) => {
+  if (!isOpen || !imageSrc) return null;
+  return (
+    <CropModalContent
+      key={`${defaultFilter}:${imageSrc}`}
+      imageSrc={imageSrc}
+      defaultFilter={defaultFilter}
+      onClose={onClose}
+      onApplyCrop={onApplyCrop}
+    />
+  );
+};
+
+const CropModalContent: React.FC<Omit<CropModalProps, 'isOpen'> & { imageSrc: string; defaultFilter: ScannerFilter }> = ({
+  imageSrc,
+  defaultFilter,
   onClose,
   onApplyCrop,
 }) => {
@@ -64,11 +84,12 @@ export const CropModal: React.FC<CropModalProps> = ({
   const [corners, setCorners] = useState<CornerQuad | null>(null);
   const [dragTarget, setDragTarget] = useState<DragTarget>(null);
   const [dragClientPos, setDragClientPos] = useState<{ x: number; y: number } | null>(null);
-  const [activeFilter, setActiveFilter] = useState<ScannerFilter>('bw_document');
+  const [activeFilter, setActiveFilter] = useState<ScannerFilter>(defaultFilter);
   const [autoLight, setAutoLight] = useState(true);
   const [brightness, setBrightness] = useState(0);
   const [contrast, setContrast] = useState(0);
   const [sauvolaSensitivity, setSauvolaSensitivity] = useState(0.20);
+  const [preview, setPreview] = useState<{ src: string; settings: string; url: string } | null>(null);
   const [aspectRatioPreset, setAspectRatioPreset] = useState<'free' | 'a4' | 'id_card' | 'square'>('free');
   const [isProcessing, setIsProcessing] = useState(false);
   const [showLightingControls, setShowLightingControls] = useState(false);
@@ -113,7 +134,6 @@ export const CropModal: React.FC<CropModalProps> = ({
 
   // Load image and detect corners
   useEffect(() => {
-    if (!isOpen || !imageSrc) return;
     let isMounted = true;
 
     loadImageElement(imageSrc)
@@ -145,7 +165,41 @@ export const CropModal: React.FC<CropModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, imageSrc, showToast]);
+  }, [imageSrc, showToast]);
+
+  const needsPreview = activeFilter !== 'original' || brightness !== 0 || contrast !== 0;
+  const previewSettings = `${activeFilter}|${autoLight}|${brightness}|${contrast}|${sauvolaSensitivity}`;
+  const activePreviewUrl = needsPreview && preview?.src === currentSrc && preview.settings === previewSettings ? preview.url : null;
+
+  // Live filter preview so users always see how the exported page will look before applying
+  useEffect(() => {
+    if (!needsPreview) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      loadImageElement(currentSrc)
+        .then((img) =>
+          applyImageFilter(img, {
+            filter: activeFilter,
+            autoLight,
+            brightness,
+            contrast,
+            sauvolaSensitivity,
+            maxDimension: 900,
+            quality: 0.82,
+          })
+        )
+        .then((url) => {
+          if (!cancelled) setPreview({ src: currentSrc, settings: previewSettings, url });
+        })
+        .catch((err) => {
+          if (!cancelled) logger.warn('CropModal', 'Preview render failed', err);
+        });
+    }, 100);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [needsPreview, previewSettings, currentSrc, activeFilter, autoLight, brightness, contrast, sauvolaSensitivity]);
 
   // Recalculate display bounds
   const updateBounds = useCallback(() => {
@@ -370,6 +424,7 @@ export const CropModal: React.FC<CropModalProps> = ({
       disposeCanvas(rotatedCanvas);
 
       const nextQuad = rotateQuad(corners, 90, naturalSize.width, naturalSize.height);
+      setPreview(null);
       setCorners(nextQuad);
       setNaturalSize({ width: naturalSize.height, height: naturalSize.width });
       setRotatedSrc(rotatedDataUrl);
@@ -421,9 +476,7 @@ export const CropModal: React.FC<CropModalProps> = ({
 
   const midpoints = corners ? getQuadMidpoints(corners) : null;
 
-  useEscapeKey(isOpen && !!imageSrc, onClose);
-
-  if (!isOpen || !imageSrc) return null;
+  useEscapeKey(true, onClose);
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Crop and enhance" className="keep-dark fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden">
@@ -482,6 +535,14 @@ export const CropModal: React.FC<CropModalProps> = ({
             onLoad={updateBounds}
             className="max-w-full max-h-[48vh] sm:max-h-[58vh] object-contain rounded-xl shadow-2xl transition-all duration-200"
           />
+          {activePreviewUrl && (
+            <img
+              src={activePreviewUrl}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-contain rounded-xl pointer-events-none"
+            />
+          )}
 
           {/* Draggable 4-Corner Overlay */}
           {corners && displaySize.width > 0 && (

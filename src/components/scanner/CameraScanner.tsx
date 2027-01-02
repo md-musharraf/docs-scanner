@@ -240,14 +240,14 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
           ctx.drawImage(img, 0, 0);
           const corners = autoDetectDocumentCorners(canvas);
           const croppedCanvas = warpPerspectiveCrop(canvas, corners);
-          const processedUrl = await applyImageFilter(croppedCanvas, 'bw_document');
+          const processedUrl = await applyImageFilter(croppedCanvas, 'magic_color');
           disposeCanvas(croppedCanvas);
 
           newBatch.push({
             id: `page_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
             originalDataUrl: rawUrl,
             processedDataUrl: processedUrl,
-            filter: 'bw_document',
+            filter: 'magic_color',
           });
         } catch (err) {
           failed++;
@@ -494,7 +494,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         />
 
         {/* Scanner Framing Box Overlay */}
-        <div className="absolute inset-6 sm:inset-10 border-2 border-blue-500/50 rounded-2xl pointer-events-none flex flex-col justify-between p-3">
+        <div className="absolute top-[72px] bottom-6 inset-x-6 sm:top-[76px] sm:bottom-10 sm:inset-x-10 border-2 border-blue-500/50 rounded-2xl pointer-events-none flex flex-col justify-between p-3">
           <div className="flex justify-between">
             <div className="w-6 h-6 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></div>
             <div className="w-6 h-6 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></div>

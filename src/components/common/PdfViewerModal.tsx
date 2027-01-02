@@ -490,36 +490,60 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
       className="fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden"
     >
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between px-3 py-2.5 sm:px-4 sm:py-3 border-b border-slate-800 bg-slate-900/90 pt-[max(env(safe-area-inset-top),10px)] flex-shrink-0">
-        <div className="flex items-center space-x-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              onClose();
-            }}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
-            title="Close Preview (Esc)"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-
-          <div className="min-w-0">
-            <h3
-              className="text-xs sm:text-sm font-bold text-white truncate max-w-[120px] xs:max-w-[180px] sm:max-w-md"
-              title={filename}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-800 bg-slate-900/90 pt-[max(env(safe-area-inset-top),10px)] flex-shrink-0">
+        <div className="flex items-center justify-between gap-2 min-w-0 sm:flex-1">
+          <div className="flex items-center space-x-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                onClose();
+              }}
+              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
+              title="Close Preview (Esc)"
+              aria-label="Close"
             >
-              {filename}
-            </h3>
-            <div className="text-[11px] text-slate-400">
-              {totalPages > 0 ? `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}` : 'Opening…'}
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="min-w-0 flex-1">
+              <h3
+                className="text-xs sm:text-sm font-bold text-white truncate sm:max-w-md"
+                title={filename}
+              >
+                {filename}
+              </h3>
+              <div className="text-[11px] text-slate-400 truncate">
+                {totalPages > 0 ? `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}` : 'Opening…'}
+              </div>
             </div>
+          </div>
+
+          <div className="flex items-center space-x-1.5 flex-shrink-0 sm:hidden">
+            <button
+              type="button"
+              onClick={handleShare}
+              className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
+              title="Share Document"
+              aria-label="Share"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownload}
+              aria-label="Save PDF"
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[40px]"
+            >
+              <Download className="w-4 h-4" />
+              <span>Save</span>
+            </button>
           </div>
         </div>
 
         {/* Top Controls Toolbar */}
-        <div className="flex items-center space-x-1 sm:space-x-1.5 flex-shrink-0">
+        <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 flex-shrink-0 overflow-x-auto">
           <button
             type="button"
             onClick={() => {
@@ -618,7 +642,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
           <button
             type="button"
             onClick={handleShare}
-            className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
+            className="hidden sm:flex p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] items-center justify-center"
             title="Share Document"
             aria-label="Share"
           >
@@ -629,10 +653,10 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
             type="button"
             onClick={handleDownload}
             aria-label="Save PDF"
-            className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[40px]"
+            className="hidden sm:flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[40px]"
           >
             <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Save PDF</span>
+            <span>Save PDF</span>
           </button>
         </div>
       </div>

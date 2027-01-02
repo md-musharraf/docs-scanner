@@ -17,6 +17,7 @@ import { makeSearchablePdf, imagesToSearchablePdf } from '../src/lib/docImport.t
 import { createIdCardPDF, createNUpPDF } from '../src/lib/pdfLayout.ts';
 import { estimatePerspectiveDimensions } from '../src/utils/geometry.ts';
 import { autoDetectDocumentCorners } from '../src/lib/perspectiveTransform.ts';
+import { applyImageFilter } from '../src/lib/imageFilters.ts';
 import { compressImageToTargetKB } from '../src/services/imageCompressor.ts';
 import { sanitizeFilename } from '../src/utils/formatters.ts';
 import { scene, SCENES, cornerError } from './scan-scenes.js';
@@ -758,6 +759,91 @@ await check('OCR preprocess inverts dark-mode text & imagesToSearchablePdf + sea
 
   const forced = await makeSearchablePdf(imgPdf.bytes, { langs: ['eng'], forceOcr: true });
   assert(forced.ocrPages === 1, 'forceOcr should re-OCR pages with existing text');
+});
+
+await check('image filters preserve ID headers, photos, gray boxes, dark-desk pages & sparse white pages', async () => {
+  const stats = async (dataUrl, rect) => {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = dataUrl; });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const rx = rect ? rect.x : 0;
+    const ry = rect ? rect.y : 0;
+    const rw = rect ? rect.w : c.width;
+    const rh = rect ? rect.h : c.height;
+    const d = ctx.getImageData(rx, ry, rw, rh).data;
+    let sum = 0, dark = 0, white = 0, blue = 0;
+    const n = rw * rh;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      sum += lum;
+      if (lum < 120) dark++;
+      if (lum >= 250) white++;
+      if (d[i + 2] > d[i] + 40) blue++;
+    }
+    return { mean: sum / n, darkPct: (dark * 100) / n, whitePct: (white * 100) / n, bluePct: (blue * 100) / n };
+  };
+
+  // 1. Colored ID card: blue header, photo, gray box, dark text
+  const card = document.createElement('canvas');
+  card.width = 1000; card.height = 640;
+  const cx = card.getContext('2d');
+  cx.fillStyle = '#f8f4ec'; cx.fillRect(0, 0, 1000, 640);
+  cx.fillStyle = '#1e3a8a'; cx.fillRect(0, 0, 1000, 120);
+  cx.fillStyle = '#ffffff'; cx.font = 'bold 34px Arial'; cx.fillText('GOVERNMENT ID CARD', 120, 72);
+  cx.fillStyle = '#b08968'; cx.fillRect(40, 160, 220, 280);
+  cx.fillStyle = '#334155'; cx.fillRect(80, 330, 140, 110);
+  cx.fillStyle = '#1f2937'; cx.font = '28px Arial'; cx.fillText('Name: Amit Verma', 300, 220);
+  cx.fillStyle = '#d1d5db'; cx.fillRect(300, 380, 600, 80);
+
+  const cardBw = await applyImageFilter(card, 'bw_document');
+  const bwHeader = await stats(cardBw, { x: 0, y: 0, w: 1000, h: 120 });
+  assert(bwHeader.darkPct > 80, `bw_document erased ID card header (darkPct=${bwHeader.darkPct.toFixed(1)}%)`);
+  const bwShirt = await stats(cardBw, { x: 90, y: 340, w: 120, h: 90 });
+  assert(bwShirt.darkPct > 90, `bw_document hollowed photo box (darkPct=${bwShirt.darkPct.toFixed(1)}%)`);
+
+  const cardMc = await applyImageFilter(card, 'magic_color');
+  const mcHeader = await stats(cardMc, { x: 0, y: 0, w: 1000, h: 120 });
+  assert(mcHeader.bluePct > 80 && mcHeader.mean < 120, `magic_color washed out blue header: ${JSON.stringify(mcHeader)}`);
+  const mcGray = await stats(cardMc, { x: 320, y: 390, w: 560, h: 60 });
+  assert(mcGray.whitePct < 10 && mcGray.mean < 235, `magic_color erased gray box to white: ${JSON.stringify(mcGray)}`);
+
+  // Auto-detect must not slice off the ID card header
+  const cardCorners = autoDetectDocumentCorners(card);
+  assert(cardCorners.topLeft.y < 40 && cardCorners.topRight.y < 40, `ID card header cropped off: ${JSON.stringify(cardCorners)}`);
+
+  // 2. Sparse white doc in grayscale must stay white (not turn 85%+ black)
+  const sparse = document.createElement('canvas');
+  sparse.width = 800; sparse.height = 1000;
+  const sx = sparse.getContext('2d');
+  sx.fillStyle = '#ffffff'; sx.fillRect(0, 0, 800, 1000);
+  sx.fillStyle = '#222222'; sx.font = '24px Arial'; sx.fillText('Short Invoice #1', 60, 120);
+  const sparseGray = await stats(await applyImageFilter(sparse, 'grayscale'));
+  assert(sparseGray.whitePct > 95 && sparseGray.mean > 250, `grayscale blackened sparse white page: ${JSON.stringify(sparseGray)}`);
+
+  // 3. White page on a large dark desk must not be inverted in bw_document
+  const desk = document.createElement('canvas');
+  desk.width = 1000; desk.height = 1200;
+  const dx = desk.getContext('2d');
+  dx.fillStyle = '#1f2428'; dx.fillRect(0, 0, 1000, 1200);
+  dx.fillStyle = '#f5f2eb'; dx.fillRect(220, 260, 560, 680);
+  dx.fillStyle = '#111111'; dx.font = '28px Arial'; dx.fillText('Desk page text', 260, 340);
+  const deskPaper = await stats(await applyImageFilter(desk, 'bw_document'), { x: 250, y: 400, w: 500, h: 400 });
+  assert(deskPaper.whitePct > 95, `dark-desk page inverted or wiped: ${JSON.stringify(deskPaper)}`);
+
+  // 4. Shadowed full-bleed page must not have its corner sliced off
+  const shadow = document.createElement('canvas');
+  shadow.width = 900; shadow.height = 1200;
+  const shx = shadow.getContext('2d');
+  const g = shx.createLinearGradient(0, 0, 900, 1200);
+  g.addColorStop(0, '#f4f2ee'); g.addColorStop(0.5, '#b0aea8'); g.addColorStop(1, '#585652');
+  shx.fillStyle = g; shx.fillRect(0, 0, 900, 1200);
+  shx.fillStyle = '#1a1a1a'; shx.font = '28px Arial';
+  for (let y = 120; y < 1100; y += 60) shx.fillText('Shadowed line ' + y, 70, y);
+  const shCorners = autoDetectDocumentCorners(shadow);
+  assert(shCorners.bottomRight.y > 1050 && shCorners.bottomLeft.y > 1050, `shadowed page sliced off: ${JSON.stringify(shCorners)}`);
 });
 
 const failed = results.filter((r) => !r.ok);
