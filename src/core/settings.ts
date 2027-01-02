@@ -21,7 +21,7 @@ const STORAGE_KEY = 'docucraft_settings_v1';
 const MAX_RECENT = 6;
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system',
+  theme: 'light',
   haptics: true,
   celebrations: true,
   favoriteTools: ['scan', 'editpdf', 'docedit', 'img2pdf', 'merge', 'sign'],
@@ -106,7 +106,7 @@ export function applyTheme(resolved: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = resolved;
   document.documentElement.classList.toggle('dark', resolved === 'dark');
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0f172a' : '#ffffff');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#161613' : '#F4F1EA');
   // Android draws edge-to-edge: status/nav bar icons must contrast with the app header
   if (Capacitor.isNativePlatform()) {
     SystemBars.setStyle({ style: resolved === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});

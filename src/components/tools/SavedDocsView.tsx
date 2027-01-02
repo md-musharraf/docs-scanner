@@ -517,14 +517,14 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
                   triggerHaptic(20);
                   setSelectedCategory(cat.id);
                 }}
-                className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap border transition-all cursor-pointer min-h-[34px] flex items-center space-x-1.5 ${
+                className={`px-3.5 py-1.5 rounded-full font-bold whitespace-nowrap border transition-colors cursor-pointer min-h-[34px] flex items-center space-x-1.5 ${
                   selectedCategory === cat.id
-                    ? 'bg-blue-600 border-blue-500 text-white shadow-sm'
-                    : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
+                    ? 'btn-navy border-transparent'
+                    : 'bg-paper-surface border-paper-border text-ink-muted hover:text-ink'
                 }`}
               >
                 <span>{cat.label}</span>
-                <span className="text-[10px] opacity-75 px-1 py-0.2 rounded-md bg-black/30">
+                <span className="font-mono text-[10px] opacity-80 tabular-nums">
                   {cat.count}
                 </span>
               </button>
@@ -532,7 +532,7 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
           </div>
 
           {/* Search, Sort, and Batch Selection Controls */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/80 p-3 sm:p-4 rounded-2xl border border-slate-800 backdrop-blur-md shadow-md">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-paper-surface p-3 rounded-xl border border-paper-border">
             {/* Search Input */}
             <div className="flex items-center space-x-2 bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 flex-1 min-w-[200px]">
               <Search className="w-4 h-4 text-slate-500 flex-shrink-0" />
@@ -631,7 +631,7 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
 
       {/* Empty State */}
       {documents.length === 0 && (
-        <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-12 text-center space-y-4 shadow-xl">
+        <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-12 text-center space-y-4 shadow-xl">
           <div className="w-16 h-16 rounded-2xl bg-slate-800 text-slate-500 flex items-center justify-center mx-auto">
             <HardDrive className="w-8 h-8" />
           </div>
@@ -646,7 +646,7 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
 
       {/* Empty Search Results State */}
       {documents.length > 0 && filtered.length === 0 && (
-        <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-8 text-center space-y-3 shadow-xl">
+        <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-8 text-center space-y-3 shadow-xl">
           <p className="text-sm font-semibold text-slate-300">
             No files found matching your filters
           </p>
@@ -672,10 +672,10 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
             return (
               <div
                 key={doc.id}
-                className={`bg-slate-900/80 border rounded-3xl p-4 sm:p-5 flex flex-col justify-between transition-all shadow-md group space-y-3 ${
+                className={`bg-paper-surface border rounded-xl p-3.5 sm:p-4 flex flex-col justify-between transition-colors group space-y-3 ${
                   isSelected
-                    ? 'border-blue-500 bg-blue-950/20'
-                    : 'border-slate-800 hover:border-slate-700'
+                    ? 'border-navy bg-paper-low'
+                    : 'border-paper-border hover:bg-paper-low/50'
                 }`}
               >
                 <div className="flex items-start space-x-3.5">
@@ -700,9 +700,9 @@ export const SavedDocsView: React.FC<SavedDocsViewProps> = ({ documents, onRefre
                     className="w-14 h-18 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 flex items-center justify-center cursor-pointer relative group-hover:border-blue-500/50 transition-colors"
                   >
                     {doc.thumbnailUrl ? (
-                      <img src={doc.thumbnailUrl} alt="thumbnail" className="w-full h-full object-cover" />
+                      <img src={doc.thumbnailUrl} alt="thumbnail" className="w-full h-full object-contain bg-white" />
                     ) : (
-                      <FileText className="w-7 h-7 text-blue-400" />
+                      <FileText className="w-7 h-7 text-crimson" />
                     )}
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                       {loadingDocId === doc.id ? (

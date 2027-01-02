@@ -1,8 +1,29 @@
 @import "tailwindcss";
 
-/* Small-phone breakpoint used as `xs:` (Tailwind has none below sm by default) */
+/* Small-phone breakpoint used as `xs:` and DocuCraft Paper & Ink theme tokens */
 @theme {
   --breakpoint-xs: 25rem;
+  --font-serif: "Bitter", Georgia, "Noto Serif", serif;
+  --font-sans: "PT Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-paper-bg: var(--paper-bg);
+  --color-paper-surface: var(--paper-surface);
+  --color-paper-low: var(--paper-low);
+  --color-paper-container: var(--paper-container);
+  --color-paper-high: var(--paper-high);
+  --color-paper-border: var(--paper-border);
+  --color-ink: var(--paper-ink);
+  --color-ink-muted: var(--paper-ink-muted);
+  --color-navy: var(--paper-navy);
+  --color-navy-hover: var(--paper-navy-hover);
+  --color-navy-ink: var(--paper-navy-ink);
+  --color-navy-soft: var(--paper-navy-soft);
+  --color-crimson: var(--paper-crimson);
+  --color-crimson-bg: var(--paper-crimson-bg);
+  --color-crimson-ink: var(--paper-crimson-ink);
+  --color-success: #1B6E3A;
+  --color-warning: #8F5400;
 }
 
 /*
@@ -22,7 +43,7 @@
   }
 }
 .animate-in {
-  animation: enter-fade 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: enter-fade 220ms cubic-bezier(0.2, 0, 0, 1) backwards;
 }
 .animate-in:is(.slide-in-from-bottom-4, .slide-in-from-top-2, .slide-in-from-top-3, .slide-in-from-left) {
   animation-name: enter-slide;
@@ -48,6 +69,241 @@
   }
 }
 
+/* ------------------------------------------------------------------
+ * DocuCraft Paper & Ink Semantic Tokens
+ * Light mode (default): Warm desk ground #F4F1EA + crisp white sheets #FFFFFF
+ * Dark mode: Deep warm charcoal #161613 (never pure black)
+ * ------------------------------------------------------------------ */
+:root,
+:root[data-theme="light"] {
+  --paper-bg: #F4F1EA;
+  --paper-surface: #FFFFFF;
+  --paper-low: #F8F6F0;
+  --paper-container: #EDEAE2;
+  --paper-high: #E5E2DB;
+  --paper-border: #D5D2CA;
+  --paper-ink: #1C1C18;
+  --paper-ink-muted: #43474E;
+  --paper-navy: #022448;
+  --paper-navy-hover: #1E3A5F;
+  --paper-navy-ink: #FFFFFF;
+  --paper-navy-soft: #E5E2DB;
+  --paper-crimson: #A82824;
+  --paper-crimson-bg: #FFDAD6;
+  --paper-crimson-ink: #690006;
+
+  /* Remap legacy Tailwind utility palette cleanly to Paper & Ink Light */
+  --color-slate-950: #F4F1EA;
+  --color-slate-900: #FFFFFF;
+  --color-slate-800: #E5E2DB;
+  --color-slate-700: #D5D2CA;
+  --color-slate-600: #74777F;
+  --color-slate-500: #5C6068;
+  --color-slate-400: #43474E;
+  --color-slate-300: #31312C;
+  --color-slate-200: #252520;
+  --color-slate-100: #1C1C18;
+  --color-slate-50: #131410;
+  --color-white: #1C1C18;
+
+  /* Classic Navy primary remapping for existing components */
+  --color-blue-100: #EBF1FF;
+  --color-blue-200: #1E3A5F;
+  --color-blue-300: #1E3A5F;
+  --color-blue-400: #022448;
+  --color-blue-500: #1E3A5F;
+  --color-blue-600: #022448;
+  --color-blue-700: #011B36;
+  --color-blue-900: #E5E9F0;
+  --color-blue-950: #F0F3F8;
+
+  --color-indigo-100: #EBF1FF;
+  --color-indigo-200: #1E3A5F;
+  --color-indigo-300: #1E3A5F;
+  --color-indigo-400: #1E3A5F;
+  --color-indigo-500: #1E3A5F;
+  --color-indigo-600: #022448;
+  --color-indigo-700: #011B36;
+  --color-indigo-900: #E8ECF4;
+  --color-indigo-950: #F4F5F8;
+
+  --color-emerald-200: #124D28;
+  --color-emerald-300: #1B6E3A;
+  --color-emerald-400: #1B6E3A;
+  --color-emerald-500: #1B6E3A;
+  --color-emerald-600: #1B6E3A;
+  --color-emerald-900: #E4F2E8;
+  --color-emerald-950: #F2F9F4;
+
+  --color-amber-300: #6E4100;
+  --color-amber-400: #8F5400;
+  --color-amber-500: #8F5400;
+  --color-amber-600: #8F5400;
+  --color-amber-900: #FFEEDC;
+  --color-amber-950: #FFF7EE;
+
+  --color-purple-300: #3D2B56;
+  --color-purple-400: #4A3566;
+  --color-purple-500: #4A3566;
+  --color-purple-600: #3E2C57;
+  --color-purple-900: #EEEAF4;
+  --color-purple-950: #F7F5FA;
+
+  --color-cyan-300: #0E4D5F;
+  --color-cyan-400: #135D73;
+  --color-cyan-500: #135D73;
+  --color-cyan-600: #0E4D5F;
+  --color-cyan-900: #E3F0F4;
+  --color-cyan-950: #F2F7F9;
+
+  --color-sky-300: #1E3A5F;
+  --color-sky-400: #1E3A5F;
+  --color-sky-500: #1E3A5F;
+  --color-sky-600: #022448;
+  --color-sky-900: #E8EEF5;
+  --color-sky-950: #F4F7FA;
+
+  --color-red-300: #690006;
+  --color-red-400: #A82824;
+  --color-red-500: #A82824;
+  --color-red-600: #A82824;
+  --color-red-900: #FFDAD6;
+  --color-red-950: #FFF2F0;
+
+  --color-rose-300: #690006;
+  --color-rose-400: #A82824;
+  --color-rose-500: #A82824;
+  --color-rose-600: #A82824;
+  --color-rose-900: #FFDAD6;
+  --color-rose-950: #FFF2F0;
+
+  --color-teal-300: #13544E;
+  --color-teal-400: #1B6E66;
+  --color-teal-500: #1B6E66;
+  --color-teal-600: #13544E;
+  --color-teal-900: #E4F2F0;
+  --color-teal-950: #F2F8F7;
+
+  --color-orange-300: #6E3400;
+  --color-orange-400: #8F4700;
+  --color-orange-500: #8F4700;
+  --color-orange-600: #7A3D00;
+  --color-orange-900: #FFEEDC;
+  --color-orange-950: #FFF7EE;
+
+  --color-violet-300: #3D2B56;
+  --color-violet-400: #4A3566;
+  --color-violet-500: #4A3566;
+  --color-violet-600: #3E2C57;
+  --color-violet-900: #EEEAF4;
+  --color-violet-950: #F7F5FA;
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper-bg: #161613;
+  --paper-surface: #1E1E1A;
+  --paper-low: #242420;
+  --paper-container: #2A2A25;
+  --paper-high: #32322C;
+  --paper-border: #43474E;
+  --paper-ink: #E5E2DB;
+  --paper-ink-muted: #C4C6CF;
+  --paper-navy: #ADC8F5;
+  --paper-navy-hover: #8FB2EC;
+  --paper-navy-ink: #133155;
+  --paper-navy-soft: #1E3A5F;
+  --paper-crimson: #FFB4AB;
+  --paper-crimson-bg: #8E1314;
+  --paper-crimson-ink: #FFDAD6;
+
+  /* Warm Charcoal Dark Palette */
+  --color-slate-950: #161613;
+  --color-slate-900: #1E1E1A;
+  --color-slate-800: #2A2A25;
+  --color-slate-700: #3B3B35;
+  --color-slate-600: #55575C;
+  --color-slate-500: #8E9199;
+  --color-slate-400: #B2B4BC;
+  --color-slate-300: #C4C6CF;
+  --color-slate-200: #DCDAD3;
+  --color-slate-100: #E5E2DB;
+  --color-slate-50: #F4F1EA;
+  --color-white: #F4F1EA;
+
+  --color-blue-400: #ADC8F5;
+  --color-blue-500: #8FB2EC;
+  --color-blue-600: #1E3A5F;
+  --color-indigo-600: #1E3A5F;
+
+  --color-red-400: #FFB4AB;
+  --color-rose-400: #FFB4AB;
+  --color-rose-500: #A82824;
+  --color-emerald-400: #7AD198;
+  --color-amber-400: #EDBF7F;
+
+  color-scheme: dark;
+}
+
+/* Saturated buttons & dark media keep crisp white foreground in light theme */
+:root[data-theme="light"] :is(
+  [class~="bg-blue-500"], [class~="from-blue-500"], [class~="bg-blue-600"], [class~="from-blue-600"], [class~="bg-blue-700"], [class~="from-blue-700"],
+  [class~="bg-indigo-500"], [class~="from-indigo-500"], [class~="bg-indigo-600"], [class~="from-indigo-600"], [class~="bg-indigo-700"], [class~="from-indigo-700"],
+  [class~="bg-emerald-500"], [class~="from-emerald-500"], [class~="bg-emerald-600"], [class~="from-emerald-600"], [class~="bg-emerald-700"], [class~="from-emerald-700"],
+  [class~="bg-amber-500"], [class~="from-amber-500"], [class~="bg-amber-600"], [class~="from-amber-600"], [class~="bg-amber-700"], [class~="from-amber-700"],
+  [class~="bg-purple-500"], [class~="from-purple-500"], [class~="bg-purple-600"], [class~="from-purple-600"], [class~="bg-purple-700"], [class~="from-purple-700"],
+  [class~="bg-cyan-500"], [class~="from-cyan-500"], [class~="bg-cyan-600"], [class~="from-cyan-600"], [class~="bg-cyan-700"], [class~="from-cyan-700"],
+  [class~="bg-sky-500"], [class~="from-sky-500"], [class~="bg-sky-600"], [class~="from-sky-600"], [class~="bg-sky-700"], [class~="from-sky-700"],
+  [class~="bg-red-500"], [class~="from-red-500"], [class~="bg-red-600"], [class~="from-red-600"], [class~="bg-red-700"], [class~="from-red-700"],
+  [class~="bg-teal-500"], [class~="from-teal-500"], [class~="bg-teal-600"], [class~="from-teal-600"], [class~="bg-teal-700"], [class~="from-teal-700"],
+  [class~="bg-orange-500"], [class~="from-orange-500"], [class~="bg-orange-600"], [class~="from-orange-600"], [class~="bg-orange-700"], [class~="from-orange-700"],
+  [class~="bg-rose-500"], [class~="from-rose-500"], [class~="bg-rose-600"], [class~="from-rose-600"], [class~="bg-rose-700"], [class~="from-rose-700"],
+  [class~="bg-violet-500"], [class~="from-violet-500"], [class~="bg-violet-600"], [class~="from-violet-600"], [class~="bg-violet-700"], [class~="from-violet-700"],
+  [class*="bg-black"], [class~="bg-white"], .keep-dark
+) {
+  --color-white: #FFFFFF;
+}
+
+/* Camera / full-bleed media surfaces stay warm charcoal in every theme */
+:root[data-theme="light"] .keep-dark {
+  --paper-bg: #161613;
+  --paper-surface: #1E1E1A;
+  --paper-low: #242420;
+  --paper-container: #2A2A25;
+  --paper-high: #32322C;
+  --paper-border: #43474E;
+  --paper-ink: #E5E2DB;
+  --paper-ink-muted: #C4C6CF;
+  --paper-navy: #ADC8F5;
+  --paper-navy-ink: #133155;
+  --color-slate-950: #161613;
+  --color-slate-900: #1E1E1A;
+  --color-slate-800: #2A2A25;
+  --color-slate-700: #3B3B35;
+  --color-slate-600: #55575C;
+  --color-slate-400: #C4C6CF;
+  --color-slate-300: #DCDAD3;
+  --color-slate-200: #E5E2DB;
+  --color-slate-100: #F4F1EA;
+  --color-slate-50: #FCF9F2;
+  --color-white: #FFFFFF;
+}
+
+/* Light surfaces placed on dark scrims (dialogs, sheets) re-apply the light palette */
+:root[data-theme="light"] .theme-panel {
+  --color-white: #1C1C18;
+}
+
+/* Also ensure crisp text inside paper-navy buttons in dark mode */
+.btn-navy {
+  background-color: var(--paper-navy);
+  color: var(--paper-navy-ink);
+}
+.btn-navy:hover {
+  background-color: var(--paper-navy-hover);
+}
+
 @layer base {
   :root {
     --safe-top: env(safe-area-inset-top, 0px);
@@ -60,10 +316,13 @@
     -webkit-text-size-adjust: 100%;
     touch-action: manipulation;
     height: 100%;
+    font-family: var(--font-sans);
   }
 
   body {
-    @apply bg-slate-950 text-slate-100 antialiased font-sans select-none;
+    background-color: var(--paper-bg);
+    color: var(--paper-ink);
+    @apply antialiased font-sans select-none;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     min-height: 100vh;
@@ -77,6 +336,11 @@
   }
 }
 
+/* Editorial serif heading utility */
+.font-headline {
+  font-family: var(--font-serif);
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
@@ -86,14 +350,13 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(116, 119, 127, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(116, 119, 127, 0.45);
 }
 
-/* Utility to hide scrollbar on mobile horizontal bars */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -102,7 +365,7 @@
   scrollbar-width: none;
 }
 
-/* Pulse Glow & animations */
+/* Pulse Glow & scanner sweep */
 @keyframes scanner-beam {
   0% { top: 0%; opacity: 0.8; }
   50% { opacity: 1; }
@@ -115,181 +378,38 @@
   transform: translateZ(0);
 }
 
-/* Hardware Acceleration Helpers */
 .gpu-accelerated {
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
   perspective: 1000px;
 }
 
-/* Glassmorphic Classic Surface */
+/* Tactile Paper Surface helper */
+.paper-card {
+  background-color: var(--paper-surface);
+  border: 1px solid var(--paper-border);
+  border-radius: 12px;
+}
+
+/* Glassmorphic Classic Surface fallback */
 .glass-panel {
-  background-color: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(51, 65, 85, 0.7);
+  background-color: var(--paper-surface);
+  border: 1px solid var(--paper-border);
 }
 
 /* Accessible focus visible rings */
 :focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid var(--paper-navy);
   outline-offset: 2px;
 }
 
-/* iOS/Android Active Touch suppression of tap delay */
+/* Tactile press */
 .touch-press {
-  transition: transform 120ms cubic-bezier(0.4, 0, 0.2, 1), opacity 120ms ease;
+  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease;
 }
 .touch-press:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
   opacity: 0.92;
-}
-
-
-/* ------------------------------------------------------------------
- * Classic Light Theme
- * Tailwind v4 utilities resolve colors via CSS variables, so the light
- * theme remaps the palette instead of duplicating every class.
- * ------------------------------------------------------------------ */
-:root[data-theme="light"] {
-  --color-slate-950: #eef1f6;
-  --color-slate-900: #ffffff;
-  --color-slate-800: oklch(92.9% 0.013 255.508);
-  --color-slate-700: oklch(86.9% 0.022 252.894);
-  --color-slate-600: oklch(70.4% 0.04 256.788);
-  --color-slate-400: oklch(44.6% 0.043 257.281);
-  --color-slate-300: oklch(37.2% 0.044 257.287);
-  --color-slate-200: oklch(27.9% 0.041 260.031);
-  --color-slate-100: oklch(20.8% 0.042 265.755);
-  --color-slate-50: oklch(12.9% 0.042 264.695);
-  --color-white: oklch(20.8% 0.042 265.755);
-  --color-blue-100: oklch(37.9% 0.146 265.522);
-  --color-blue-200: oklch(42.4% 0.199 265.638);
-  --color-blue-300: oklch(48.8% 0.243 264.376);
-  --color-blue-400: oklch(54.6% 0.245 262.881);
-  --color-blue-950: oklch(97% 0.014 254.604);
-  --color-blue-900: oklch(93.2% 0.032 255.585);
-  --color-indigo-100: oklch(35.9% 0.144 278.697);
-  --color-indigo-200: oklch(39.8% 0.195 277.366);
-  --color-indigo-300: oklch(45.7% 0.24 277.023);
-  --color-indigo-400: oklch(51.1% 0.262 276.966);
-  --color-indigo-950: oklch(96.2% 0.018 272.314);
-  --color-indigo-900: oklch(93% 0.034 272.788);
-  --color-emerald-100: oklch(37.8% 0.077 168.94);
-  --color-emerald-200: oklch(43.2% 0.095 166.913);
-  --color-emerald-300: oklch(50.8% 0.118 165.612);
-  --color-emerald-400: oklch(59.6% 0.145 163.225);
-  --color-emerald-950: oklch(97.9% 0.021 166.113);
-  --color-emerald-900: oklch(95% 0.052 163.051);
-  --color-amber-100: oklch(41.4% 0.112 45.904);
-  --color-amber-200: oklch(47.3% 0.137 46.201);
-  --color-amber-300: oklch(55.5% 0.163 48.998);
-  --color-amber-400: oklch(66.6% 0.179 58.318);
-  --color-amber-950: oklch(98.7% 0.022 95.277);
-  --color-amber-900: oklch(96.2% 0.059 95.617);
-  --color-purple-100: oklch(38.1% 0.176 304.987);
-  --color-purple-200: oklch(43.8% 0.218 303.724);
-  --color-purple-300: oklch(49.6% 0.265 301.924);
-  --color-purple-400: oklch(55.8% 0.288 302.321);
-  --color-purple-950: oklch(97.7% 0.014 308.299);
-  --color-purple-900: oklch(94.6% 0.033 307.174);
-  --color-cyan-100: oklch(39.8% 0.07 227.392);
-  --color-cyan-200: oklch(45% 0.085 224.283);
-  --color-cyan-300: oklch(52% 0.105 223.128);
-  --color-cyan-400: oklch(60.9% 0.126 221.723);
-  --color-cyan-950: oklch(98.4% 0.019 200.873);
-  --color-cyan-900: oklch(95.6% 0.045 203.388);
-  --color-sky-100: oklch(39.1% 0.09 240.876);
-  --color-sky-200: oklch(44.3% 0.11 240.79);
-  --color-sky-300: oklch(50% 0.134 242.749);
-  --color-sky-400: oklch(58.8% 0.158 241.966);
-  --color-sky-950: oklch(97.7% 0.013 236.62);
-  --color-sky-900: oklch(95.1% 0.026 236.824);
-  --color-red-100: oklch(39.6% 0.141 25.723);
-  --color-red-200: oklch(44.4% 0.177 26.899);
-  --color-red-300: oklch(50.5% 0.213 27.518);
-  --color-red-400: oklch(57.7% 0.245 27.325);
-  --color-red-950: oklch(97.1% 0.013 17.38);
-  --color-red-900: oklch(93.6% 0.032 17.717);
-  --color-teal-100: oklch(38.6% 0.063 188.416);
-  --color-teal-200: oklch(43.7% 0.078 188.216);
-  --color-teal-300: oklch(51.1% 0.096 186.391);
-  --color-teal-400: oklch(60% 0.118 184.704);
-  --color-teal-950: oklch(98.4% 0.014 180.72);
-  --color-teal-900: oklch(95.3% 0.051 180.801);
-  --color-orange-100: oklch(40.8% 0.123 38.172);
-  --color-orange-200: oklch(47% 0.157 37.304);
-  --color-orange-300: oklch(55.3% 0.195 38.402);
-  --color-orange-400: oklch(64.6% 0.222 41.116);
-  --color-orange-950: oklch(98% 0.016 73.684);
-  --color-orange-900: oklch(95.4% 0.038 75.164);
-  --color-rose-100: oklch(41% 0.159 10.272);
-  --color-rose-200: oklch(45.5% 0.188 13.697);
-  --color-rose-300: oklch(51.4% 0.222 16.935);
-  --color-rose-400: oklch(58.6% 0.253 17.585);
-  --color-rose-950: oklch(96.9% 0.015 12.422);
-  --color-rose-900: oklch(94.1% 0.03 12.58);
-  --color-pink-100: oklch(40.8% 0.153 2.432);
-  --color-pink-200: oklch(45.9% 0.187 3.815);
-  --color-pink-300: oklch(52.5% 0.223 3.958);
-  --color-pink-400: oklch(59.2% 0.249 0.584);
-  --color-pink-950: oklch(97.1% 0.014 343.198);
-  --color-pink-900: oklch(94.8% 0.028 342.258);
-  --color-violet-100: oklch(38% 0.189 293.745);
-  --color-violet-200: oklch(43.2% 0.232 292.759);
-  --color-violet-300: oklch(49.1% 0.27 292.581);
-  --color-violet-400: oklch(54.1% 0.281 293.009);
-  --color-violet-950: oklch(96.9% 0.016 293.756);
-  --color-violet-900: oklch(94.3% 0.029 294.588);
-  --color-green-100: oklch(39.3% 0.095 152.535);
-  --color-green-200: oklch(44.8% 0.119 151.328);
-  --color-green-300: oklch(52.7% 0.154 150.069);
-  --color-green-400: oklch(62.7% 0.194 149.214);
-  --color-green-950: oklch(98.2% 0.018 155.826);
-  --color-green-900: oklch(96.2% 0.044 156.743);
-  --color-yellow-100: oklch(42.1% 0.095 57.708);
-  --color-yellow-200: oklch(47.6% 0.114 61.907);
-  --color-yellow-300: oklch(55.4% 0.135 66.442);
-  --color-yellow-400: oklch(68.1% 0.162 75.834);
-  --color-yellow-950: oklch(98.7% 0.026 102.212);
-  --color-yellow-900: oklch(97.3% 0.071 103.193);
-  --color-fuchsia-100: oklch(40.1% 0.17 325.612);
-  --color-fuchsia-200: oklch(45.2% 0.211 324.591);
-  --color-fuchsia-300: oklch(51.8% 0.253 323.949);
-  --color-fuchsia-400: oklch(59.1% 0.293 322.896);
-  --color-fuchsia-950: oklch(97.7% 0.017 320.058);
-  --color-fuchsia-900: oklch(95.2% 0.037 318.852);
-  --color-lime-100: oklch(40.5% 0.101 131.063);
-  --color-lime-200: oklch(45.3% 0.124 130.933);
-  --color-lime-300: oklch(53.2% 0.157 131.589);
-  --color-lime-400: oklch(64.8% 0.2 131.684);
-  --color-lime-950: oklch(98.6% 0.031 120.757);
-  --color-lime-900: oklch(96.7% 0.067 122.328);
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
-/* Saturated surfaces keep true white foreground in the light theme */
-:root[data-theme="light"] :is([class~="bg-blue-500"], [class~="from-blue-500"], [class~="bg-blue-600"], [class~="from-blue-600"], [class~="bg-blue-700"], [class~="from-blue-700"], [class~="bg-indigo-500"], [class~="from-indigo-500"], [class~="bg-indigo-600"], [class~="from-indigo-600"], [class~="bg-indigo-700"], [class~="from-indigo-700"], [class~="bg-emerald-500"], [class~="from-emerald-500"], [class~="bg-emerald-600"], [class~="from-emerald-600"], [class~="bg-emerald-700"], [class~="from-emerald-700"], [class~="bg-amber-500"], [class~="from-amber-500"], [class~="bg-amber-600"], [class~="from-amber-600"], [class~="bg-amber-700"], [class~="from-amber-700"], [class~="bg-purple-500"], [class~="from-purple-500"], [class~="bg-purple-600"], [class~="from-purple-600"], [class~="bg-purple-700"], [class~="from-purple-700"], [class~="bg-cyan-500"], [class~="from-cyan-500"], [class~="bg-cyan-600"], [class~="from-cyan-600"], [class~="bg-cyan-700"], [class~="from-cyan-700"], [class~="bg-sky-500"], [class~="from-sky-500"], [class~="bg-sky-600"], [class~="from-sky-600"], [class~="bg-sky-700"], [class~="from-sky-700"], [class~="bg-red-500"], [class~="from-red-500"], [class~="bg-red-600"], [class~="from-red-600"], [class~="bg-red-700"], [class~="from-red-700"], [class~="bg-teal-500"], [class~="from-teal-500"], [class~="bg-teal-600"], [class~="from-teal-600"], [class~="bg-teal-700"], [class~="from-teal-700"], [class~="bg-orange-500"], [class~="from-orange-500"], [class~="bg-orange-600"], [class~="from-orange-600"], [class~="bg-orange-700"], [class~="from-orange-700"], [class~="bg-rose-500"], [class~="from-rose-500"], [class~="bg-rose-600"], [class~="from-rose-600"], [class~="bg-rose-700"], [class~="from-rose-700"], [class~="bg-pink-500"], [class~="from-pink-500"], [class~="bg-pink-600"], [class~="from-pink-600"], [class~="bg-pink-700"], [class~="from-pink-700"], [class~="bg-violet-500"], [class~="from-violet-500"], [class~="bg-violet-600"], [class~="from-violet-600"], [class~="bg-violet-700"], [class~="from-violet-700"], [class~="bg-green-500"], [class~="from-green-500"], [class~="bg-green-600"], [class~="from-green-600"], [class~="bg-green-700"], [class~="from-green-700"], [class~="bg-yellow-500"], [class~="from-yellow-500"], [class~="bg-yellow-600"], [class~="from-yellow-600"], [class~="bg-yellow-700"], [class~="from-yellow-700"], [class~="bg-fuchsia-500"], [class~="from-fuchsia-500"], [class~="bg-fuchsia-600"], [class~="from-fuchsia-600"], [class~="bg-fuchsia-700"], [class~="from-fuchsia-700"], [class~="bg-lime-500"], [class~="from-lime-500"], [class~="bg-lime-600"], [class~="from-lime-600"], [class~="bg-lime-700"], [class~="from-lime-700"], [class*="bg-black"], [class~="bg-white"], .keep-dark) {
-  --color-white: #fff;
-}
-
-/* Camera / full-bleed media surfaces stay dark in every theme */
-:root[data-theme="light"] .keep-dark {
-  --color-slate-950: oklch(12.9% 0.042 264.695);
-  --color-slate-900: oklch(20.8% 0.042 265.755);
-  --color-slate-800: oklch(27.9% 0.041 260.031);
-  --color-slate-700: oklch(37.2% 0.044 257.287);
-  --color-slate-600: oklch(44.6% 0.043 257.281);
-  --color-slate-400: oklch(70.4% 0.04 256.788);
-  --color-slate-300: oklch(86.9% 0.022 252.894);
-  --color-slate-200: oklch(92.9% 0.013 255.508);
-  --color-slate-100: oklch(96.8% 0.007 247.896);
-  --color-slate-50: oklch(98.4% 0.003 247.858);
-  --color-white: #fff;
 }
 
 /* Text fields must stay selectable even though the app shell disables selection */
@@ -300,32 +420,28 @@ textarea,
   user-select: text;
 }
 
-/* Light surfaces placed on dark scrims (dialogs, sheets) re-apply the light palette */
-:root[data-theme="light"] .theme-panel {
-  --color-white: oklch(20.8% 0.042 265.755);
-}
-
 /* Word editor page: real document look in every theme (Tailwind's reset removes these) */
 .doc-editor {
-  font-family: Calibri, Carlito, "Segoe UI", Roboto, Arial, "Noto Sans", sans-serif;
+  font-family: "PT Sans", Calibri, Carlito, "Segoe UI", Roboto, Arial, "Noto Sans", sans-serif;
   font-size: 15px;
   line-height: 1.55;
-  color: #111;
+  color: #1C1C18;
   overflow-wrap: break-word;
 }
 .doc-editor:focus {
   outline: none;
 }
-.doc-editor h1 { font-size: 1.75em; font-weight: 700; line-height: 1.25; margin: 0.5em 0 0.3em; }
-.doc-editor h2 { font-size: 1.4em; font-weight: 700; line-height: 1.3; margin: 0.5em 0 0.3em; }
-.doc-editor h3 { font-size: 1.15em; font-weight: 700; margin: 0.45em 0 0.25em; }
+.doc-editor h1 { font-family: "Bitter", Georgia, serif; font-size: 1.65em; font-weight: 700; line-height: 1.25; margin: 0.5em 0 0.3em; }
+.doc-editor h2 { font-family: "Bitter", Georgia, serif; font-size: 1.35em; font-weight: 600; line-height: 1.3; margin: 0.5em 0 0.3em; }
+.doc-editor h3 { font-size: 1.12em; font-weight: 700; margin: 0.45em 0 0.25em; }
 .doc-editor p { margin: 0 0 0.6em; }
 .doc-editor ul { list-style: disc; padding-left: 1.6em; margin: 0 0 0.6em; }
 .doc-editor ol { list-style: decimal; padding-left: 1.6em; margin: 0 0 0.6em; }
 .doc-editor li { margin: 0.1em 0; }
-.doc-editor table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0.4em 0 0.8em; }
-.doc-editor td, .doc-editor th { border: 1px solid #9ca3af; padding: 4px 6px; vertical-align: top; }
+.doc-editor table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0.5em 0 0.8em; }
+.doc-editor td, .doc-editor th { border: 1px solid #D5D2CA; padding: 6px 8px; vertical-align: top; }
+.doc-editor th { background: #EDEAE2; font-weight: 700; }
 .doc-editor img { max-width: 100%; height: auto; display: inline-block; }
-.doc-editor hr[data-page-break] { border: 0; border-top: 2px dashed #94a3b8; margin: 1.4em 0; overflow: visible; text-align: center; }
-.doc-editor hr[data-page-break]::after { content: "Page break"; position: relative; top: -0.75em; padding: 0 8px; font-size: 11px; color: #64748b; background: #fff; }
-.doc-editor[data-empty="true"]::before { content: attr(data-placeholder); color: #9ca3af; pointer-events: none; position: absolute; }
+.doc-editor hr[data-page-break] { border: 0; border-top: 1px dashed #8E9199; margin: 1.4em 0; overflow: visible; text-align: center; }
+.doc-editor hr[data-page-break]::after { content: "Page Break"; position: relative; top: -0.75em; padding: 0 8px; font-family: "JetBrains Mono", monospace; font-size: 11px; color: #43474E; background: #fff; }
+.doc-editor[data-empty="true"]::before { content: attr(data-placeholder); color: #74777F; pointer-events: none; position: absolute; }

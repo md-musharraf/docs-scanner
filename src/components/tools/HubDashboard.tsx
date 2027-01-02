@@ -1,21 +1,20 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Camera,
+  Search,
+  X,
+  ScanLine,
   Images,
-  BookOpen,
+  ArrowRight,
   FileText,
   Eye,
   Download,
   Share2,
-  ChevronRight,
-  Pencil,
   ShieldCheck,
-  History,
+  SearchX,
 } from 'lucide-react';
-import type { ActiveTab, AppRoute, ToolDefinition } from '../../core/tools';
-import { TOOLS, getToolById } from '../../core/tools';
+import type { ActiveTab, AppRoute, ToolDefinition, ToolGroup } from '../../core/tools';
+import { TOOLS, TOOL_GROUPS } from '../../core/tools';
 import type { SavedDocumentMetadata } from '../../core/types';
-import { useSettings } from '../../core/settings';
 import { ToolTile } from '../common/ToolTile';
 import { formatFileSize, formatDate, triggerHaptic } from '../../utils/formatters';
 
@@ -29,12 +28,13 @@ interface HubDashboardProps {
   onShareDoc: (doc: SavedDocumentMetadata) => void;
 }
 
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
+const CHIP_LABELS: Record<ToolGroup, string> = {
+  create: 'Create',
+  organize: 'Organize',
+  edit: 'Edit & Sign',
+  security: 'Security',
+  convert: 'Read & OCR',
+};
 
 export const HubDashboard: React.FC<HubDashboardProps> = ({
   onSelectTab,
@@ -45,256 +45,296 @@ export const HubDashboard: React.FC<HubDashboardProps> = ({
   onDownloadDoc,
   onShareDoc,
 }) => {
-  const settings = useSettings();
+  const [query, setQuery] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<'all' | ToolGroup>('all');
 
-  const favorites = settings.favoriteTools
-    .map((id) => getToolById(id))
-    .filter((t): t is ToolDefinition => !!t);
-  // Fill the grid up to 8 tiles with other tools so Home is never sparse
-  const quickTools = [...favorites, ...TOOLS.filter((t) => !favorites.includes(t))].slice(0, 8);
+  const q = query.trim().toLowerCase();
 
-  const recentTools = settings.recentTools
-    .map((id) => getToolById(id))
-    .filter((t): t is ToolDefinition => !!t)
-    .slice(0, 4);
+  const filteredDocs = useMemo(() => {
+    if (!q) return savedDocs.slice(0, 3);
+    return savedDocs.filter((d) => d.name.toLowerCase().includes(q)).slice(0, 5);
+  }, [savedDocs, q]);
+
+  const filteredTools = useMemo(() => {
+    return TOOLS.filter((t) => {
+      if (selectedGroup !== 'all' && t.group !== selectedGroup) return false;
+      if (!q) return true;
+      return `${t.title} ${t.description} ${t.keywords}`.toLowerCase().includes(q);
+    });
+  }, [q, selectedGroup]);
 
   const totalBytes = savedDocs.reduce((acc, d) => acc + d.sizeBytes, 0);
-  const recentDocs = savedDocs.slice(0, 5);
 
   const openTool = (tool: ToolDefinition) => {
     triggerHaptic(20);
     onOpenRoute(tool.route);
   };
 
-  const primaryActions = [
-    {
-      label: 'Scan',
-      hint: 'Camera',
-      icon: Camera,
-      className: 'bg-blue-600 text-white',
-      onClick: () => onOpenRoute({ tab: 'scan' }),
-    },
-    {
-      label: 'Photos',
-      hint: 'to PDF',
-      icon: Images,
-      className: 'bg-emerald-600 text-white',
-      onClick: () => onOpenRoute({ tab: 'img2pdf' }),
-    },
-    {
-      label: 'Open PDF',
-      hint: 'Reader',
-      icon: BookOpen,
-      className: 'bg-slate-800 text-slate-100 border border-slate-700',
-      onClick: undefined,
-    },
-  ];
-
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
-      {/* Greeting & primary actions */}
-      <section className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold text-slate-400">{getGreeting()}</p>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight mt-0.5">
-              What would you like to do?
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onSelectTab('saved')}
-            className="text-right flex-shrink-0 cursor-pointer rounded-xl px-2 py-1 hover:bg-slate-800"
-          >
-            <span className="block text-lg font-extrabold text-blue-400 leading-none">{savedDocs.length}</span>
-            <span className="block text-[10px] text-slate-400 font-medium mt-1">
-              {formatFileSize(totalBytes)} saved
-            </span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 mt-4">
-          {primaryActions.map((action) => {
-            const Icon = action.icon;
-            const content = (
-              <>
-                <Icon className="w-6 h-6" />
-                <span className="text-sm font-bold leading-none">{action.label}</span>
-                <span className="text-[10px] opacity-80 leading-none">{action.hint}</span>
-              </>
-            );
-            const className = `flex flex-col items-center justify-center gap-1.5 rounded-2xl py-4 cursor-pointer touch-press shadow-sm ${action.className}`;
-
-            // "Open PDF" is a label around a hidden file input, so no ref is needed
-            if (!action.onClick) {
-              return (
-                <label key={action.label} className={className} onClick={() => triggerHaptic(25)}>
-                  <input
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) onOpenLocalPdf(file);
-                      e.target.value = '';
-                    }}
-                  />
-                  {content}
-                </label>
-              );
-            }
-
-            const onClick = action.onClick;
-            return (
-              <button
-                key={action.label}
-                type="button"
-                onClick={() => {
-                  triggerHaptic(25);
-                  onClick();
-                }}
-                className={className}
-              >
-                {content}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Favorite tools grid */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-bold text-white">Quick Tools</h3>
-          <button
-            type="button"
-            onClick={() => onSelectTab('alltools')}
-            className="text-xs font-semibold text-blue-400 hover:text-blue-300 cursor-pointer flex items-center gap-1 min-h-[32px]"
-          >
-            <Pencil className="w-3 h-3" />
-            <span>All tools & favorites</span>
-          </button>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-2 sm:p-3 grid grid-cols-4 sm:grid-cols-8 gap-1">
-          {quickTools.map((tool) => (
-            <ToolTile key={tool.id} tool={tool} onOpen={openTool} variant="compact" />
-          ))}
-        </div>
-      </section>
-
-      {/* Recently used tools */}
-      {recentTools.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-sm font-bold text-white px-1 flex items-center gap-1.5">
-            <History className="w-4 h-4 text-slate-400" />
-            Recently Used
-          </h3>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {recentTools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => openTool(tool)}
-                  className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer hover:border-slate-700 min-h-[40px]"
-                >
-                  <Icon className="w-4 h-4 text-blue-400" />
-                  {tool.title}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Recent documents */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-bold text-white">Recent Documents</h3>
-          {savedDocs.length > 0 && (
+    <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in duration-200">
+      {/* Search Bar */}
+      <section aria-label="Search tools and documents">
+        <div className="relative flex items-center">
+          <Search className="w-5 h-5 text-ink-muted absolute left-3.5 pointer-events-none" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${TOOLS.length} PDF tools or documents...`}
+            className="w-full min-h-[48px] pl-10 pr-10 py-2.5 rounded-xl bg-paper-surface border border-paper-border text-sm text-ink placeholder:text-ink-muted focus:border-navy focus:outline-none select-text"
+          />
+          {query && (
             <button
               type="button"
-              onClick={() => onSelectTab('saved')}
-              className="text-xs font-semibold text-blue-400 hover:text-blue-300 cursor-pointer flex items-center gap-0.5 min-h-[32px]"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2 w-8 h-8 rounded-full flex items-center justify-center text-ink-muted hover:bg-paper-container cursor-pointer"
             >
-              <span>See all</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           )}
         </div>
+      </section>
 
-        {recentDocs.length === 0 ? (
-          <div className="bg-slate-900 border border-dashed border-slate-700 rounded-3xl p-6 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
-              <FileText className="w-6 h-6" />
+      {/* Primary 2-Up Quick Actions */}
+      {!q && (
+        <section aria-label="Primary actions" className="grid grid-cols-2 gap-3 items-stretch">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(25);
+              onOpenRoute({ tab: 'scan' });
+            }}
+            className="h-full rounded-xl btn-navy p-4 flex flex-col justify-between gap-4 text-left cursor-pointer touch-press"
+          >
+            <div className="flex items-center justify-between w-full">
+              <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-white/15">
+                <ScanLine className="w-5 h-5" />
+              </span>
+              <ArrowRight className="w-4 h-4 opacity-80" />
             </div>
-            <p className="text-sm font-bold text-white mt-3">No documents yet</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Scan a page or convert photos — your PDFs will appear here.
-            </p>
+            <div>
+              <h2 className="text-base font-bold leading-snug">Scan Document</h2>
+              <p className="text-xs opacity-85 mt-0.5">Auto crop, filters &amp; OCR</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(25);
+              onOpenRoute({ tab: 'img2pdf' });
+            }}
+            className="h-full rounded-xl bg-paper-surface border border-paper-border hover:bg-paper-low p-4 flex flex-col justify-between gap-4 text-left cursor-pointer touch-press transition-colors"
+          >
+            <div className="flex items-center justify-between w-full">
+              <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-crimson-bg text-crimson-ink">
+                <Images className="w-5 h-5" />
+              </span>
+              <ArrowRight className="w-4 h-4 text-ink-muted" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-ink leading-snug">Images to PDF</h2>
+              <p className="text-xs text-ink-muted mt-0.5">Batch photos, A4 &amp; lock</p>
+            </div>
+          </button>
+        </section>
+      )}
+
+      {/* Recent Files */}
+      {(!q || filteredDocs.length > 0) && (
+        <section aria-labelledby="recent-docs-heading" className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 id="recent-docs-heading" className="font-headline text-xl font-semibold text-ink">
+              {q ? 'Matching Files' : 'Recent Files'}
+            </h2>
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-bold text-ink-muted hover:text-ink cursor-pointer">
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onOpenLocalPdf(file);
+                    e.target.value = '';
+                  }}
+                />
+                Open PDF
+              </label>
+              <button
+                type="button"
+                onClick={() => onSelectTab('saved')}
+                className="text-xs font-bold text-navy hover:underline cursor-pointer"
+              >
+                View Library
+              </button>
+            </div>
+          </div>
+
+          {filteredDocs.length === 0 ? (
+            <div className="rounded-xl bg-paper-surface border border-dashed border-paper-border p-5 text-center">
+              <FileText className="w-7 h-7 text-ink-muted mx-auto" />
+              <p className="text-sm font-bold text-ink mt-2">No documents yet</p>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Scan a page or convert photos — your PDFs appear here offline.
+              </p>
+            </div>
+          ) : (
+            <ul className="rounded-xl bg-paper-surface border border-paper-border divide-y divide-paper-border overflow-hidden">
+              {filteredDocs.map((doc) => {
+                const isOcr = doc.category === 'ocr';
+                return (
+                  <li
+                    key={doc.id}
+                    className="px-3.5 py-2.5 min-h-[56px] flex items-center justify-between gap-2 hover:bg-paper-low transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenPreview(doc)}
+                      className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                          isOcr
+                            ? 'bg-paper-container text-navy'
+                            : 'bg-crimson-bg text-crimson-ink'
+                        }`}
+                      >
+                        <FileText className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold text-ink truncate">{doc.name}</span>
+                        <span className="block font-mono text-[11px] text-ink-muted tabular-nums mt-0.5 truncate">
+                          {doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'} • {formatFileSize(doc.sizeBytes)} • {formatDate(doc.createdAt)}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="flex items-center flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenPreview(doc)}
+                        aria-label={`Open ${doc.name}`}
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper-container cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onShareDoc(doc)}
+                        aria-label={`Share ${doc.name}`}
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper-container cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDownloadDoc(doc)}
+                        aria-label={`Save ${doc.name} to device`}
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper-container cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* Category Jump Chips + Complete 22-Tool Directory */}
+      <section aria-label="Tool directory" className="space-y-4">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" role="tablist" aria-label="Tool categories">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedGroup === 'all'}
+            onClick={() => {
+              triggerHaptic(15);
+              setSelectedGroup('all');
+            }}
+            className={`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+              selectedGroup === 'all'
+                ? 'btn-navy'
+                : 'bg-paper-surface text-ink border border-paper-border hover:bg-paper-low'
+            }`}
+          >
+            All Tools
+          </button>
+          {TOOL_GROUPS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={selectedGroup === g.id}
+              onClick={() => {
+                triggerHaptic(15);
+                setSelectedGroup(g.id);
+              }}
+              className={`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                selectedGroup === g.id
+                  ? 'btn-navy'
+                  : 'bg-paper-surface text-ink border border-paper-border hover:bg-paper-low'
+              }`}
+            >
+              {CHIP_LABELS[g.id]}
+            </button>
+          ))}
+        </div>
+
+        {filteredTools.length === 0 ? (
+          <div className="text-center py-10 rounded-xl bg-paper-surface border border-paper-border">
+            <SearchX className="w-8 h-8 text-ink-muted mx-auto" />
+            <p className="text-sm font-bold text-ink mt-2">No tools match “{query}”</p>
           </div>
         ) : (
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl divide-y divide-slate-800 overflow-hidden">
-            {recentDocs.map((doc) => (
-              <div key={doc.id} className="flex items-center gap-3 p-3">
-                <button
-                  type="button"
-                  onClick={() => onOpenPreview(doc)}
-                  className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
-                >
-                  <span className="w-11 h-14 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 flex items-center justify-center">
-                    {doc.thumbnailUrl ? (
-                      <img src={doc.thumbnailUrl} alt="" className="w-full h-full object-cover bg-white" />
-                    ) : (
-                      <FileText className="w-5 h-5 text-rose-400" />
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-white truncate">{doc.name}</span>
-                    <span className="block text-[11px] text-slate-400 mt-0.5">
-                      {formatDate(doc.createdAt)} • {formatFileSize(doc.sizeBytes)} • {doc.pageCount}{' '}
-                      {doc.pageCount === 1 ? 'page' : 'pages'}
+          <div className="space-y-6">
+            {TOOL_GROUPS.map((group) => {
+              const groupTools = filteredTools.filter((t) => t.group === group.id);
+              if (groupTools.length === 0) return null;
+              return (
+                <section key={group.id} className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="font-headline text-xl font-semibold text-ink">{group.title}</h3>
+                    <span className="font-mono text-xs text-ink-muted tabular-nums">
+                      {groupTools.length} {groupTools.length === 1 ? 'tool' : 'tools'}
                     </span>
-                  </span>
-                </button>
-                <div className="flex items-center flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onOpenPreview(doc)}
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                    aria-label={`Open ${doc.name}`}
-                  >
-                    <Eye className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onShareDoc(doc)}
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                    aria-label={`Share ${doc.name}`}
-                  >
-                    <Share2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDownloadDoc(doc)}
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                    aria-label={`Save ${doc.name} to device`}
-                  >
-                    <Download className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+                  </div>
+                  <div className="rounded-xl bg-paper-surface border border-paper-border divide-y divide-paper-border overflow-hidden">
+                    {groupTools.map((tool) => (
+                      <ToolTile key={tool.id} tool={tool} variant="row" onOpen={openTool} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Privacy note */}
-      <div className="flex items-center gap-3 px-1 text-xs text-slate-400">
-        <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-        <span>Everything is processed on your device. Nothing is uploaded.</span>
-      </div>
+      {/* Bottom Offline Privacy Banner */}
+      <section className="rounded-xl bg-paper-surface border border-paper-border px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-9 h-9 rounded-full bg-[#E4F2E8] text-success flex items-center justify-center flex-shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-ink">100% Offline &amp; Private</p>
+            <p className="font-mono text-[11px] text-ink-muted tabular-nums truncate">
+              {savedDocs.length} {savedDocs.length === 1 ? 'document' : 'documents'} • {formatFileSize(totalBytes)} on device
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSelectTab('saved')}
+          className="text-xs font-bold text-navy hover:underline cursor-pointer flex-shrink-0"
+        >
+          Manage
+        </button>
+      </section>
     </div>
   );
 };

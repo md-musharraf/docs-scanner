@@ -479,7 +479,7 @@ const CropModalContent: React.FC<Omit<CropModalProps, 'isOpen'> & { imageSrc: st
   useEscapeKey(true, onClose);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Crop and enhance" className="keep-dark fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden">
+    <div role="dialog" aria-modal="true" aria-label="Crop and enhance" className="keep-dark fixed inset-0 z-50 flex flex-col bg-slate-950/98 animate-in fade-in duration-200 h-[100dvh] overflow-hidden">
       {/* Top Header */}
       <div className="flex items-center justify-between px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-800 bg-slate-900/90 pt-[max(env(safe-area-inset-top),10px)] flex-shrink-0">
         <div className="flex items-center space-x-2 min-w-0">
@@ -507,7 +507,7 @@ const CropModalContent: React.FC<Omit<CropModalProps, 'isOpen'> & { imageSrc: st
           type="button"
           onClick={handleConfirm}
           disabled={isProcessing}
-          className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex-shrink-0 min-h-[38px]"
+          className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:opacity-92 text-white text-xs sm:text-sm font-bold shadow-lg active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex-shrink-0 min-h-[38px]"
         >
           {isProcessing ? (
             <span>Processing...</span>
@@ -533,7 +533,7 @@ const CropModalContent: React.FC<Omit<CropModalProps, 'isOpen'> & { imageSrc: st
             src={currentSrc || undefined}
             alt="Source scan"
             onLoad={updateBounds}
-            className="max-w-full max-h-[48vh] sm:max-h-[58vh] object-contain rounded-xl shadow-2xl transition-all duration-200"
+            className="max-w-full max-h-[48vh] sm:max-h-[58vh] object-contain rounded-xl shadow-lg transition-all duration-200"
           />
           {activePreviewUrl && (
             <img

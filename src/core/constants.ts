@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  appName: 'DocuCraft PRO',
+  appName: 'DocuCraft PDF',
   version: '2.0.0',
   storagePrefix: 'docucraft_doc_',
   dataPrefix: 'docucraft_data_',

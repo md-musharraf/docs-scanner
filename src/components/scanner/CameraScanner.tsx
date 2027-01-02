@@ -429,7 +429,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
   return (
     <div className="flex flex-col h-full max-w-4xl mx-auto space-y-4 pb-2 animate-in fade-in duration-300">
       {/* Top Controls & Document Name Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/80 p-3 sm:p-4 rounded-2xl border border-slate-800 backdrop-blur-md shadow-md">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/80 p-3 sm:p-4 rounded-2xl border border-slate-800 shadow-md">
         <DocNameInput
           value={docName}
           onChange={setDocName}
@@ -453,13 +453,13 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
               type="button"
               onClick={handleQuickOcr}
               disabled={isExtractingOcr || exportingPdf}
-              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-cyan-600/20 border border-cyan-500/30 text-cyan-300 cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-paper-container border border-paper-border text-navy cursor-pointer disabled:opacity-50"
               title="Extract text from scans"
             >
               <ScanText className="w-3.5 h-3.5" />
               <span>Text</span>
             </button>
-            <span className="text-xs font-bold px-2.5 py-1.5 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-xl">
+            <span className="font-mono text-xs font-medium px-2.5 py-1.5 bg-paper-container text-ink border border-paper-border rounded-lg tabular-nums">
               {pages.length}p
             </span>
             <ActionButton
@@ -476,7 +476,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
       </div>
 
       {/* Main Viewfinder / Camera Container */}
-      <div className="keep-dark relative w-full aspect-[3/4] sm:aspect-[4/3] max-h-[55vh] bg-slate-950 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl flex items-center justify-center">
+      <div className="keep-dark relative w-full aspect-[3/4] sm:aspect-[4/3] max-h-[55vh] bg-[#161613] rounded-xl overflow-hidden border border-[#43474E] flex items-center justify-center">
         {/* Shutter flash animation */}
         {showShutterFlash && (
           <div className="absolute inset-0 bg-white z-40 pointer-events-none animate-out fade-out duration-150"></div>
@@ -494,40 +494,40 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
         />
 
         {/* Scanner Framing Box Overlay */}
-        <div className="absolute top-[72px] bottom-6 inset-x-6 sm:top-[76px] sm:bottom-10 sm:inset-x-10 border-2 border-blue-500/50 rounded-2xl pointer-events-none flex flex-col justify-between p-3">
+        <div className="absolute top-[72px] bottom-6 inset-x-6 sm:top-[76px] sm:bottom-10 sm:inset-x-10 border border-[#ADC8F5]/50 rounded-xl pointer-events-none flex flex-col justify-between p-3">
           <div className="flex justify-between">
-            <div className="w-6 h-6 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></div>
-            <div className="w-6 h-6 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></div>
+            <div className="w-6 h-6 border-t-[3px] border-l-[3px] border-[#ADC8F5] rounded-tl-md"></div>
+            <div className="w-6 h-6 border-t-[3px] border-r-[3px] border-[#ADC8F5] rounded-tr-md"></div>
           </div>
 
-          <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_15px_#22d3ee] animate-scan-line"></div>
+          <div className="w-full h-px bg-[#ADC8F5]/80 animate-scan-line"></div>
 
           <div className="flex justify-between">
-            <div className="w-6 h-6 border-b-4 border-l-4 border-blue-400 rounded-bl-lg"></div>
-            <div className="w-6 h-6 border-b-4 border-r-4 border-blue-400 rounded-br-lg"></div>
+            <div className="w-6 h-6 border-b-[3px] border-l-[3px] border-[#ADC8F5] rounded-bl-md"></div>
+            <div className="w-6 h-6 border-b-[3px] border-r-[3px] border-[#ADC8F5] rounded-br-md"></div>
           </div>
         </div>
 
         {/* Floating Top In-Camera Bar */}
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10">
-          <div className="px-3.5 py-1.5 bg-black/70 backdrop-blur-md rounded-full border border-white/10 text-xs font-semibold text-white/90 flex items-center space-x-1.5 shadow-lg">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Auto-Cut & Sauvola AI</span>
+        <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between z-10">
+          <div className="px-3 py-1.5 bg-[#1E1E1A]/90 rounded-full border border-[#43474E] text-xs font-bold text-[#E5E2DB] flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#ADC8F5]" />
+            <span>Auto Edge • Hold steady</span>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={toggleTorch}
-              className="p-3 rounded-full bg-black/70 backdrop-blur-md border border-white/10 text-white hover:bg-black/90 transition-colors cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2.5 rounded-full bg-[#1E1E1A]/90 border border-[#43474E] text-[#E5E2DB] hover:bg-[#32322C] transition-colors cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
               title="Flash / Torch"
             >
-              {torchOn ? <Zap className="w-4 h-4 text-yellow-400" /> : <ZapOff className="w-4 h-4 text-white/70" />}
+              {torchOn ? <Zap className="w-4 h-4 text-[#EDBF7F]" /> : <ZapOff className="w-4 h-4 text-[#C4C6CF]" />}
             </button>
             <button
               type="button"
               onClick={toggleCameraFacing}
-              className="p-3 rounded-full bg-black/70 backdrop-blur-md border border-white/10 text-white hover:bg-black/90 transition-colors cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
+              className="p-2.5 rounded-full bg-[#1E1E1A]/90 border border-[#43474E] text-[#E5E2DB] hover:bg-[#32322C] transition-colors cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
               title="Switch Camera"
             >
               <RefreshCw className="w-4 h-4" />
@@ -537,20 +537,20 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
 
         {/* Fallback if Camera Permission Denied */}
         {hasCameraPermission === false && (
-          <div className="absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-6 text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
+          <div className="absolute inset-0 bg-[#161613] flex flex-col items-center justify-center p-6 text-center space-y-4">
+            <div className="w-14 h-14 rounded-xl bg-[#2A2A25] text-[#ADC8F5] flex items-center justify-center border border-[#43474E]">
               <Camera className="w-7 h-7" />
             </div>
             <div className="max-w-xs space-y-1">
-              <h4 className="text-base font-bold text-white">Camera Access Offline</h4>
-              <p className="text-xs text-slate-400">
+              <h4 className="font-headline text-base font-semibold text-[#E5E2DB]">Camera Access Offline</h4>
+              <p className="text-xs text-[#C4C6CF]">
                 You can capture or upload multiple photos from device gallery.
               </p>
             </div>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-600/30 cursor-pointer min-h-[40px]"
+              className="px-4 py-2.5 rounded-lg bg-[#ADC8F5] text-[#133155] text-sm font-bold cursor-pointer min-h-[44px]"
             >
               Upload Photos from Gallery
             </button>
@@ -559,7 +559,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
       </div>
 
       {/* Capture Shutter Bar */}
-      <div className="flex items-center justify-center space-x-6 py-2">
+      <div className="flex items-center justify-center gap-6 py-2">
         <input
           ref={fileInputRef}
           type="file"
@@ -574,26 +574,24 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
             triggerHaptic(20);
             fileInputRef.current?.click();
           }}
-          className="flex flex-col items-center justify-center p-3 rounded-2xl bg-slate-900/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-all active:scale-95 cursor-pointer min-w-[56px] min-h-[56px]"
+          className="flex flex-col items-center justify-center px-3.5 py-2.5 rounded-xl bg-paper-surface border border-paper-border hover:bg-paper-low text-ink transition-colors active:scale-95 cursor-pointer min-w-[60px] min-h-[56px]"
           title="Import multiple from Gallery"
         >
-          <Plus className="w-5 h-5 text-blue-400" />
-          <span className="text-[10px] font-semibold mt-1">Gallery</span>
+          <Plus className="w-5 h-5 text-navy" />
+          <span className="text-[11px] font-bold mt-0.5">Gallery</span>
         </button>
 
-        {/* Big Shutter Button */}
+        {/* Tactile Ringed Shutter Button */}
         <button
           type="button"
           onClick={handleCapture}
           disabled={isCapturing}
           aria-label="Capture page"
-          className="keep-dark relative group p-1 rounded-full bg-gradient-to-tr from-blue-600 via-cyan-400 to-indigo-500 shadow-xl shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          className="w-[72px] h-[72px] rounded-full border-[3px] border-navy bg-paper-surface p-1.5 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
         >
-          <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-slate-950 flex items-center justify-center group-hover:bg-slate-900 transition-colors border-2 border-white/20">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white group-hover:bg-blue-400 transition-all flex items-center justify-center text-slate-950">
-              <Camera className="w-6 h-6" />
-            </div>
-          </div>
+          <span className="w-full h-full rounded-full btn-navy flex items-center justify-center">
+            <Camera className="w-6 h-6" />
+          </span>
         </button>
 
         {/* Clear Batch */}
@@ -604,31 +602,31 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
               triggerHaptic(20);
               setConfirmClear(true);
             }}
-            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-slate-900/80 border border-slate-800 hover:bg-red-500/20 hover:border-red-500/30 text-slate-300 hover:text-red-400 transition-all active:scale-95 cursor-pointer min-w-[56px] min-h-[56px]"
+            className="flex flex-col items-center justify-center px-3.5 py-2.5 rounded-xl bg-crimson-bg/40 border border-paper-border hover:bg-crimson-bg text-crimson transition-colors active:scale-95 cursor-pointer min-w-[60px] min-h-[56px]"
             title="Clear all pages"
           >
-            <Trash2 className="w-5 h-5 text-red-400" />
-            <span className="text-[10px] font-semibold mt-1">Clear</span>
+            <Trash2 className="w-5 h-5" />
+            <span className="text-[11px] font-bold mt-0.5">Clear</span>
           </button>
         )}
       </div>
 
       {/* Scanned Pages Batch Thumbnail Strip with Re-Ordering & Quick Rotate */}
       {pages.length > 0 && (
-        <div className="bg-slate-900/80 border border-slate-800/80 rounded-3xl p-4 backdrop-blur-md space-y-3 shadow-xl">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-slate-200">
+        <div className="bg-paper-surface border border-paper-border rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="font-headline text-sm font-semibold text-ink">
               Scanned Pages ({pages.length})
             </span>
-            <span className="text-[11px] text-slate-400">Tap to edit / re-crop • Use arrows to reorder</span>
+            <span className="text-[11px] text-ink-muted">Tap to edit • Arrows to reorder</span>
           </div>
 
-          <div className="flex items-center space-x-3 overflow-x-auto py-1 pb-2">
+          <div className="flex items-center gap-3 overflow-x-auto py-1 pb-2">
             {pages.map((page, idx) => (
               <div
                 key={page.id}
                 onClick={() => handleEditPage(idx)}
-                className="relative flex-shrink-0 w-28 h-38 rounded-2xl overflow-hidden border-2 border-slate-800 hover:border-blue-500 transition-all cursor-pointer group bg-slate-950 flex flex-col justify-between"
+                className="relative flex-shrink-0 w-28 h-38 rounded-xl overflow-hidden border border-paper-border hover:border-navy transition-colors cursor-pointer group bg-paper-low flex flex-col justify-between"
               >
                 <div className="flex-1 w-full overflow-hidden relative">
                   <img
@@ -638,7 +636,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
                   />
 
                   {/* Page Number Badge */}
-                  <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-white backdrop-blur-sm">
+                  <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#022448] font-mono text-[10px] font-bold text-white tabular-nums">
                     {idx + 1}
                   </div>
 
@@ -646,21 +644,21 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
                   <button
                     type="button"
                     onClick={(e) => handleRotatePage(idx, e)}
-                    className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-black/70 hover:bg-blue-600 text-white transition-colors cursor-pointer"
+                    className="absolute top-1.5 right-1.5 p-1 rounded bg-[#1E1E1A]/85 text-white hover:bg-[#022448] transition-colors cursor-pointer"
                     title="Rotate 90°"
                   >
                     <RotateCw className="w-3.5 h-3.5" />
                   </button>
 
                   {/* Crop badge */}
-                  <div className="absolute bottom-1.5 left-1.5 p-0.5 px-1.5 rounded-md bg-blue-600/90 text-white text-[9px] font-semibold flex items-center space-x-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#022448]/90 text-white text-[9px] font-bold flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Crop className="w-2.5 h-2.5" />
                     <span>Crop</span>
                   </div>
                 </div>
 
                 {/* Bottom reorder bar */}
-                <div className="p-1.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between">
+                <div className="p-1 bg-paper-surface border-t border-paper-border flex items-center justify-between">
                   <button
                     type="button"
                     onClick={(e) => handleMovePage(idx, 'left', e)}
@@ -733,7 +731,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({ onDocumentSaved })
             aria-modal="true"
             aria-label="Extracted OCR text"
             onClick={(e) => e.stopPropagation()}
-            className="theme-panel w-full sm:max-w-lg bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-3 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)]"
+            className="theme-panel w-full sm:max-w-lg bg-paper-surface border border-paper-border rounded-t-xl sm:rounded-xl p-4 space-y-3 pb-[max(env(safe-area-inset-bottom),16px)]"
           >
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-white">Extracted Text (Offline OCR)</h4>

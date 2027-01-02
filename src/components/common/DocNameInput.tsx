@@ -29,7 +29,7 @@ export const DocNameInput: React.FC<DocNameInputProps> = ({
 
   return (
     <div
-      className={`flex items-center space-x-2 bg-slate-950/80 border border-slate-800 focus-within:border-blue-500/80 rounded-2xl px-3 py-1.5 transition-all shadow-inner ${className}`}
+      className={`flex items-center gap-2 bg-paper-low border border-paper-border focus-within:border-navy rounded-lg px-3 py-1.5 transition-colors overflow-hidden min-w-0 ${className}`}
     >
       <div className="flex items-center space-x-1.5 text-slate-400 flex-shrink-0">
         <FileText className="w-4 h-4 text-blue-400" />
@@ -46,7 +46,7 @@ export const DocNameInput: React.FC<DocNameInputProps> = ({
         onChange={handleChange}
         placeholder={placeholder}
         maxLength={70}
-        className="bg-transparent text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none flex-1 min-w-[120px] font-medium"
+        className="bg-transparent text-xs sm:text-sm text-ink placeholder:text-ink-muted focus:outline-none flex-1 min-w-0 font-medium"
       />
 
       {value && (

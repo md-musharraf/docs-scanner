@@ -409,7 +409,7 @@ export const SignPdfTool: React.FC<SignPdfToolProps> = ({ onDocumentSaved }) => 
           )}
 
           {/* Page canvas */}
-          <div className="bg-slate-950 border border-slate-800 rounded-3xl p-3 sm:p-5">
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 sm:p-5">
             <div
               ref={pageRef}
               className="relative mx-auto bg-white shadow-lg select-none touch-none"

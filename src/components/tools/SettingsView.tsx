@@ -39,8 +39,8 @@ interface SettingsViewProps {
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <section className="space-y-2">
-    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">{title}</h3>
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800 overflow-hidden">
+    <h3 className="font-headline text-lg font-semibold text-ink px-0.5">{title}</h3>
+    <div className="bg-paper-surface border border-paper-border rounded-xl divide-y divide-paper-border overflow-hidden">
       {children}
     </div>
   </section>
@@ -53,10 +53,10 @@ const Row: React.FC<{
   children?: React.ReactNode;
 }> = ({ icon: Icon, title, subtitle, children }) => (
   <div className="flex items-center gap-3 px-4 py-3.5 min-h-[60px]">
-    <Icon className="w-5 h-5 text-slate-400 flex-shrink-0" />
+    <Icon className="w-5 h-5 text-ink-muted flex-shrink-0" />
     <div className="flex-1 min-w-0">
-      <div className="text-sm font-semibold text-white">{title}</div>
-      {subtitle && <div className="text-xs text-slate-400 mt-0.5 leading-snug">{subtitle}</div>}
+      <div className="text-sm font-bold text-ink">{title}</div>
+      {subtitle && <div className="text-xs text-ink-muted mt-0.5 leading-snug">{subtitle}</div>}
     </div>
     {children && <div className="flex-shrink-0">{children}</div>}
   </div>
@@ -74,11 +74,11 @@ const Switch: React.FC<{ checked: boolean; onChange: (v: boolean) => void; label
     aria-label={label}
     onClick={() => onChange(!checked)}
     className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer ${
-      checked ? 'bg-blue-600' : 'bg-slate-700'
+      checked ? 'btn-navy' : 'bg-paper-high border border-paper-border'
     }`}
   >
     <span
-      className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+      className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
         checked ? 'translate-x-5' : ''
       }`}
     />
@@ -308,15 +308,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ savedDocs, onLibrary
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in duration-300">
+    <div className="max-w-2xl mx-auto space-y-6 animate-in fade-in duration-200">
       <div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Settings</h2>
-        <p className="text-xs text-slate-400 mt-0.5">Personalize how {APP_CONFIG.appName} looks and behaves</p>
+        <h2 className="font-headline text-2xl font-semibold text-ink tracking-tight">Settings</h2>
+        <p className="text-xs text-ink-muted mt-0.5">Appearance, OCR &amp; device storage</p>
       </div>
 
       <Section title="Appearance">
-        <div className="p-3">
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+        <div className="p-3.5 space-y-1.5">
+          <div className="text-xs font-bold text-ink mb-2">App Theme</div>
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-paper-container" role="radiogroup" aria-label="Theme">
             {themeOptions.map((opt) => {
               const Icon = opt.icon;
               const active = settings.theme === opt.id;
@@ -330,40 +331,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ savedDocs, onLibrary
                     triggerHaptic(15);
                     updateSettings({ theme: opt.id });
                   }}
-                  className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                     active
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-400'
-                      : 'border-slate-800 text-slate-400 hover:text-slate-200'
+                      ? 'bg-paper-surface text-navy border border-paper-border/60 shadow-xs'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon className="w-4 h-4" />
                   {opt.label}
                 </button>
               );
             })}
           </div>
         </div>
-      </Section>
-
-      <Section title="Preferences">
-        <Row icon={Vibrate} title="Haptic feedback" subtitle="Vibrate lightly on taps">
+        <Row icon={Vibrate} title="Haptic Feedback" subtitle="Vibrate lightly on taps">
           <Switch
             label="Haptic feedback"
             checked={settings.haptics}
             onChange={(v) => updateSettings({ haptics: v })}
           />
         </Row>
-        <Row icon={PartyPopper} title="Success animation" subtitle="Show confetti when a PDF is ready">
+        <Row icon={PartyPopper} title="Success Animations" subtitle="Show confetti when a PDF is ready">
           <Switch
             label="Success animation"
             checked={settings.celebrations}
             onChange={(v) => updateSettings({ celebrations: v })}
           />
         </Row>
+      </Section>
+
+      <Section title="Defaults & OCR">
         <div className="px-4 py-3.5 space-y-2">
-          <label htmlFor="default-author" className="flex items-center gap-3 text-sm font-semibold text-white">
-            <User className="w-5 h-5 text-slate-400" />
-            Default author name
+          <label htmlFor="default-author" className="flex items-center gap-3 text-sm font-bold text-ink">
+            <User className="w-5 h-5 text-ink-muted" />
+            Default Author Name
           </label>
           <input
             id="default-author"
@@ -372,20 +373,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ savedDocs, onLibrary
             maxLength={60}
             onChange={(e) => updateSettings({ defaultAuthor: e.target.value })}
             placeholder="Used in PDF properties and Text to PDF"
-            className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none select-text"
+            className="w-full bg-paper-low border border-paper-border focus:border-navy rounded-lg px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none select-text"
           />
         </div>
         <Row
           icon={PenTool}
-          title="Saved signature"
-          subtitle={settings.signatureDataUrl ? 'Reused automatically in Sign PDF' : 'None saved yet'}
+          title="Saved Signature"
+          subtitle={settings.signatureDataUrl ? '1 signature stored on device' : 'None saved yet'}
         >
           {settings.signatureDataUrl && (
             <div className="flex items-center gap-2">
               <img
                 src={settings.signatureDataUrl}
                 alt="Saved signature"
-                className="h-8 max-w-[80px] object-contain bg-white rounded border border-slate-700"
+                className="h-8 max-w-[80px] object-contain bg-white rounded border border-paper-border"
               />
               <button
                 type="button"
@@ -393,7 +394,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ savedDocs, onLibrary
                   updateSettings({ signatureDataUrl: '' });
                   showToast('Saved signature removed', 'info');
                 }}
-                className="text-xs font-semibold text-red-400 px-2 py-1.5 rounded-lg hover:bg-red-500/10 cursor-pointer"
+                className="text-xs font-bold text-crimson px-2 py-1.5 rounded-lg hover:bg-crimson-bg/40 cursor-pointer"
               >
                 Remove
               </button>
@@ -405,24 +406,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ savedDocs, onLibrary
       <AiSection />
       <OcrSection />
 
-      <Section title="Storage">
+      <Section title="Storage & Privacy">
         <Row
           icon={HardDrive}
-          title={`${savedDocs.length} document${savedDocs.length === 1 ? '' : 's'} in Library`}
+          title="On-Device Storage Used"
           subtitle={
             estimate && estimate.quota > 0
-              ? `${formatFileSize(libraryBytes)} of documents • ${formatFileSize(estimate.usage)} used of ${formatFileSize(estimate.quota)} available`
-              : `${formatFileSize(libraryBytes)} of documents`
+              ? `${savedDocs.length} doc${savedDocs.length === 1 ? '' : 's'} • ${formatFileSize(libraryBytes)} (${formatFileSize(estimate.usage)} / ${formatFileSize(estimate.quota)})`
+              : `${savedDocs.length} document${savedDocs.length === 1 ? '' : 's'} • ${formatFileSize(libraryBytes)}`
           }
-        />
+        >
+          <span className="font-mono text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#E4F2E8] text-success">
+            Offline
+          </span>
+        </Row>
         <button
           type="button"
           disabled={savedDocs.length === 0}
           onClick={() => setConfirm('clear')}
-          className="w-full flex items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-red-400 hover:bg-red-500/5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-full flex items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-crimson hover:bg-crimson-bg/30 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <Trash2 className="w-5 h-5" />
-          Delete all documents
+          <span>Clear All Documents</span>
+          <Trash2 className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirm('reset')}
+          className="w-full flex items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-ink hover:bg-paper-low cursor-pointer"
+        >
+          <span>Reset All Settings</span>
+          <RotateCcw className="w-4 h-4 text-ink-muted" />
         </button>
       </Section>
 
@@ -433,14 +446,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ savedDocs, onLibrary
           title={`${APP_CONFIG.appName} v${APP_CONFIG.version}`}
           subtitle={`Running on ${NativeBridge.isNative() ? `Android app (${NativeBridge.getPlatform()})` : 'web browser'}`}
         />
-        <button
-          type="button"
-          onClick={() => setConfirm('reset')}
-          className="w-full flex items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-slate-200 hover:bg-slate-800/50 cursor-pointer"
-        >
-          <RotateCcw className="w-5 h-5 text-slate-400" />
-          Reset settings to default
-        </button>
       </Section>
 
       <ConfirmDialog

@@ -404,7 +404,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
       )}
 
       {file && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-md space-y-5 shadow-xl">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
             <div>
               <h3 className="text-sm font-bold text-white truncate max-w-sm">
@@ -625,7 +625,7 @@ export const PdfTools: React.FC<PdfToolsProps> = ({ onDocumentSaved, initialSubT
                           className="w-full h-full object-contain transition-transform duration-200"
                           style={{ transform: `rotate(${item.rotation}deg)` }}
                         />
-                        <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-white backdrop-blur-sm">
+                        <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-white">
                           Page {idx + 1}
                         </div>
                         {item.rotation > 0 && (

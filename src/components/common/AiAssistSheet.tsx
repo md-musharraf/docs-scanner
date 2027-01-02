@@ -92,7 +92,7 @@ export const AiAssistSheet: React.FC<AiAssistSheetProps> = ({ text, html = false
         aria-modal="true"
         aria-label="AI writing help"
         onClick={(e) => e.stopPropagation()}
-        className="theme-panel w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-3 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 fade-in"
+        className="theme-panel w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-t-xl sm:rounded-xl p-4 space-y-3 shadow-lg pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 fade-in"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">

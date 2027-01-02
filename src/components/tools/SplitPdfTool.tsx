@@ -219,7 +219,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
 
       {/* Loading Progress Indicator */}
       {isLoadingPages && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-8 text-center space-y-4">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-8 text-center space-y-4">
           <div className="w-12 h-12 border-4 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin mx-auto"></div>
           <div>
             <h3 className="text-base font-semibold text-white">Rendering Pages...</h3>
@@ -232,7 +232,7 @@ export const SplitPdfTool: React.FC<SplitPdfToolProps> = ({ onDocumentSaved }) =
 
       {/* Page Selection Grid & Controls */}
       {renderedPages.length > 0 && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-md space-y-5 shadow-xl">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-sm font-bold text-white truncate max-w-sm">

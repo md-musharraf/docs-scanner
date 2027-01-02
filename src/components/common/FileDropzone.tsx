@@ -73,63 +73,66 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
   return (
     <>
-    {promptElement}
-    <div
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
+      {promptElement}
+      <div
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        onClick={() => {
+          triggerHaptic(15);
           fileInputRef.current?.click();
-        }
-      }}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      onClick={() => {
-        triggerHaptic(15);
-        fileInputRef.current?.click();
-      }}
-      className={`relative group cursor-pointer border-2 border-dashed rounded-3xl p-6 sm:p-10 text-center transition-all duration-200 select-none shadow-lg ${
-        isDragging
-          ? 'border-blue-500 bg-blue-500/10 scale-[1.01]'
-          : 'border-slate-800 hover:border-blue-500/50 bg-slate-900/50 hover:bg-slate-900/80 backdrop-blur-md'
-      }`}
-    >
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept={accept}
-        multiple={multiple}
-        className="hidden"
-        onChange={handleFileInputChange}
-      />
+        }}
+        className={`relative group cursor-pointer border border-dashed rounded-xl p-6 sm:p-10 text-center transition-colors duration-150 select-none ${
+          isDragging
+            ? 'border-navy bg-paper-high'
+            : 'border-paper-border bg-paper-surface hover:bg-paper-low'
+        }`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          className="hidden"
+          onChange={handleFileInputChange}
+        />
 
-      <div className="flex flex-col items-center justify-center space-y-3">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600/20 to-indigo-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 group-hover:scale-105 group-hover:text-blue-300 transition-transform duration-200 shadow-inner">
-          {icon === 'pdf' ? (
-            <UploadCloud className="w-7 h-7" />
-          ) : (
-            <ImageIcon className="w-7 h-7" />
-          )}
-        </div>
+        <div className="flex flex-col items-center justify-center gap-3">
+          <div
+            className={`w-12 h-12 rounded-lg flex items-center justify-center ${
+              icon === 'pdf'
+                ? 'bg-crimson-bg text-crimson-ink'
+                : 'bg-paper-container text-navy'
+            }`}
+          >
+            {icon === 'pdf' ? (
+              <UploadCloud className="w-6 h-6" />
+            ) : (
+              <ImageIcon className="w-6 h-6" />
+            )}
+          </div>
 
-        <div className="space-y-1 max-w-sm mx-auto">
-          <h3 className="text-sm sm:text-base font-bold text-slate-100 group-hover:text-blue-400 transition-colors">
-            {title}
-          </h3>
-          <p className="text-xs text-slate-400 font-medium">
-            {subtitle}
-          </p>
-        </div>
+          <div className="space-y-1 max-w-sm mx-auto">
+            <h3 className="font-headline text-base font-semibold text-ink">
+              {title}
+            </h3>
+            <p className="text-xs text-ink-muted">{subtitle}</p>
+          </div>
 
-        <div className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-600/25 transition-all">
-          <FilePlus className="w-4 h-4" />
-          <span>{multiple ? 'Choose Files' : 'Select File'}</span>
+          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-navy text-xs font-bold min-h-[40px] touch-press">
+            <FilePlus className="w-4 h-4" />
+            <span>{multiple ? 'Choose Files' : 'Select File'}</span>
+          </div>
         </div>
       </div>
-    </div>
     </>
   );
 };
-

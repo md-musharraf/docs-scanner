@@ -44,7 +44,7 @@ export const IncomingFilesSheet: React.FC<IncomingFilesSheetProps> = ({ files, o
         aria-modal="true"
         aria-label="Shared files"
         onClick={(e) => e.stopPropagation()}
-        className="theme-panel w-full sm:max-w-md max-h-[85vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-4 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 duration-200"
+        className="theme-panel w-full sm:max-w-md max-h-[85vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-t-xl sm:rounded-xl p-4 space-y-4 shadow-lg pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 duration-200"
       >
         <div className="flex items-start gap-3">
           <span className="w-11 h-11 rounded-xl bg-rose-500/12 text-rose-400 flex items-center justify-center flex-shrink-0">

@@ -149,7 +149,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({ isOpen, onClose, onD
         aria-modal="true"
         aria-label="Create signature"
         onClick={(e) => e.stopPropagation()}
-        className="theme-panel w-full sm:max-w-lg bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-4 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 duration-200"
+        className="theme-panel w-full sm:max-w-lg bg-slate-900 border border-slate-800 rounded-t-xl sm:rounded-xl p-4 space-y-4 shadow-lg pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 duration-200"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white">Create your signature</h3>

@@ -45,7 +45,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         aria-labelledby="confirm-title"
         aria-describedby="confirm-message"
         onClick={(e) => e.stopPropagation()}
-        className="theme-panel w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl mb-[env(safe-area-inset-bottom)]"
+        className="theme-panel w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-lg mb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex items-start gap-3">
           {destructive && (

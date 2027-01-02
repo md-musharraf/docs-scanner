@@ -167,7 +167,7 @@ export const SecurityTool: React.FC<SecurityToolProps> = ({ mode, onDocumentSave
       )}
 
       {file && !result && isProtect && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-4">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-xl bg-rose-500/12 text-rose-400 flex items-center justify-center flex-shrink-0">
               <FileText className="w-5 h-5" />
@@ -231,11 +231,11 @@ export const SecurityTool: React.FC<SecurityToolProps> = ({ mode, onDocumentSave
       )}
 
       {file && !result && !isProtect && isWorking && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center text-sm text-slate-300">Unlocking…</div>
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 text-center text-sm text-slate-300">Unlocking…</div>
       )}
 
       {result && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 text-center">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 text-center">
           <span className="w-14 h-14 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center mx-auto">
             <ShieldCheck className="w-7 h-7" />
           </span>

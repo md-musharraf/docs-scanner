@@ -487,10 +487,10 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
       role="dialog"
       aria-modal="true"
       aria-label={filename}
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950/98 backdrop-blur-2xl animate-in fade-in duration-200 h-[100dvh] overflow-hidden"
+      className="fixed inset-0 z-50 flex flex-col bg-paper-bg text-ink animate-in fade-in duration-150 h-[100dvh] overflow-hidden"
     >
       {/* Top Action Bar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-800 bg-slate-900/90 pt-[max(env(safe-area-inset-top),10px)] flex-shrink-0">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3 py-2 sm:px-4 sm:py-2.5 border-b border-paper-border bg-paper-surface pt-[max(env(safe-area-inset-top),10px)] flex-shrink-0">
         <div className="flex items-center justify-between gap-2 min-w-0 sm:flex-1">
           <div className="flex items-center space-x-2 min-w-0 flex-1">
             <button
@@ -499,7 +499,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
                 triggerHaptic(20);
                 onClose();
               }}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
+              className="p-2 rounded-full text-ink bg-paper-low border border-paper-border hover:bg-paper-container transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center flex-shrink-0"
               title="Close Preview (Esc)"
               aria-label="Close"
             >
@@ -508,12 +508,12 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
 
             <div className="min-w-0 flex-1">
               <h3
-                className="text-xs sm:text-sm font-bold text-white truncate sm:max-w-md"
+                className="font-headline text-sm sm:text-base font-semibold text-ink truncate sm:max-w-md"
                 title={filename}
               >
                 {filename}
               </h3>
-              <div className="text-[11px] text-slate-400 truncate">
+              <div className="font-mono text-[11px] text-ink-muted truncate tabular-nums">
                 {totalPages > 0 ? `${totalPages} ${totalPages === 1 ? 'page' : 'pages'}` : 'Opening…'}
               </div>
             </div>
@@ -523,7 +523,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
             <button
               type="button"
               onClick={handleShare}
-              className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
+              className="p-2 rounded-full bg-paper-low border border-paper-border hover:bg-paper-container text-ink transition-colors cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
               title="Share Document"
               aria-label="Share"
             >
@@ -534,7 +534,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
               type="button"
               onClick={handleDownload}
               aria-label="Save PDF"
-              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[40px]"
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-lg btn-navy text-xs font-bold active:scale-95 transition-all cursor-pointer min-h-[40px]"
             >
               <Download className="w-4 h-4" />
               <span>Save</span>
@@ -653,7 +653,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
             type="button"
             onClick={handleDownload}
             aria-label="Save PDF"
-            className="hidden sm:flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 active:scale-95 transition-all cursor-pointer min-h-[40px]"
+            className="hidden sm:flex items-center space-x-1.5 px-3 py-2 rounded-lg btn-navy text-xs font-bold active:scale-95 transition-all cursor-pointer min-h-[40px]"
           >
             <Download className="w-4 h-4" />
             <span>Save PDF</span>
@@ -766,7 +766,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
         >
           {shown ? (
             <div
-              className={`relative m-auto shadow-2xl rounded-lg overflow-hidden bg-white flex-shrink-0 ${readingFilterClass}`}
+              className={`relative m-auto shadow-lg rounded-lg overflow-hidden bg-white flex-shrink-0 ${readingFilterClass}`}
               style={{
                 width: displayWidth,
                 transform: pinchScale !== 1 ? `scale(${pinchScale})` : undefined,
@@ -793,7 +793,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
       </div>
 
       {/* Bottom Paging & Zoom Toolbar */}
-      <div className="px-2.5 py-2 sm:p-3 border-t border-slate-800 bg-slate-900/95 backdrop-blur-md flex items-center justify-between sm:justify-center gap-1 xs:gap-2 sm:gap-6 pb-[max(env(safe-area-inset-bottom),10px)] flex-shrink-0">
+      <div className="px-2.5 py-2 sm:p-3 border-t border-paper-border bg-paper-surface flex items-center justify-between sm:justify-center gap-1 xs:gap-2 sm:gap-6 pb-[max(env(safe-area-inset-bottom),10px)] flex-shrink-0">
         <button
           type="button"
           onClick={handlePrevPage}
@@ -877,7 +877,7 @@ const ViewerContent: React.FC<{ pdfData: Uint8Array; filename: string; onClose: 
             aria-modal="true"
             aria-label={`Text from page ${pageTextSheet.page}`}
             onClick={(e) => e.stopPropagation()}
-            className="theme-panel w-full sm:max-w-lg max-h-[80vh] flex flex-col bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-3 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)]"
+            className="theme-panel w-full sm:max-w-lg max-h-[80vh] flex flex-col bg-paper-surface border border-paper-border rounded-t-xl sm:rounded-xl p-4 space-y-3 pb-[max(env(safe-area-inset-bottom),16px)]"
           >
             <div className="flex items-center justify-between">
               <div>

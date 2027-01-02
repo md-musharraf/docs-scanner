@@ -310,7 +310,7 @@ export function AppContent() {
   const toolTitle = isToolScreen ? getToolForRoute(route)?.title : undefined;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen bg-paper-bg text-ink flex flex-col font-sans">
       <Header
         title={toolTitle}
         onBack={isToolScreen ? goBack : undefined}
@@ -324,8 +324,8 @@ export function AppContent() {
       )}
 
       <main
-        className={`flex-1 max-w-7xl w-full mx-auto px-3 py-4 sm:p-6 md:p-8 ${
-          route.tab === 'scan' ? 'pb-[max(env(safe-area-inset-bottom),16px)]' : 'pb-28 md:pb-10'
+        className={`flex-1 max-w-5xl w-full mx-auto px-4 py-4 sm:p-6 ${
+          route.tab === 'scan' ? 'pb-[max(env(safe-area-inset-bottom),16px)]' : 'pb-24 md:pb-10'
         }`}
       >
         <Suspense key={screenKey} fallback={<LoadingSkeleton />}>

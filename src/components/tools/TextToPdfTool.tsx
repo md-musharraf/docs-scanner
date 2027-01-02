@@ -176,7 +176,7 @@ export const TextToPdfTool: React.FC<TextToPdfToolProps> = ({ onDocumentSaved })
 
       <div className="grid lg:grid-cols-[1fr_280px] gap-4">
         {/* Editor */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
           <input
             type="text"
             value={title}
@@ -224,7 +224,7 @@ export const TextToPdfTool: React.FC<TextToPdfToolProps> = ({ onDocumentSaved })
         </div>
 
         {/* Page options */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-4 h-fit">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4 h-fit">
           <h3 className="text-sm font-bold text-white">Page Setup</h3>
           <Segmented
             label="Font"
@@ -292,7 +292,7 @@ export const TextToPdfTool: React.FC<TextToPdfToolProps> = ({ onDocumentSaved })
         </div>
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
         <DocNameInput value={docName} onChange={setDocName} label="File name" placeholder="Notes" />
         <ActionButton
           variant="emerald"

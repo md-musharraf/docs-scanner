@@ -83,7 +83,7 @@ const EditTextSheet: React.FC<{
         aria-modal="true"
         aria-label={state.isNew ? 'Edit text' : 'Change text'}
         onClick={(e) => e.stopPropagation()}
-        className="theme-panel w-full sm:max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-4 space-y-3 shadow-2xl pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 fade-in"
+        className="theme-panel w-full sm:max-w-md bg-slate-900 border border-slate-800 rounded-t-xl sm:rounded-xl p-4 space-y-3 shadow-lg pb-[max(env(safe-area-inset-bottom),16px)] animate-in slide-in-from-bottom-4 fade-in"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white">{state.original ? 'Edit text' : 'Add text'}</h3>
@@ -471,7 +471,7 @@ export const EditPdfTool: React.FC<EditPdfToolProps> = ({ onDocumentSaved }) => 
             </div>
           )}
 
-          <div className="bg-slate-950 border border-slate-800 rounded-3xl p-2 sm:p-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-xl p-2 sm:p-4">
             <div
               ref={pageBoxRef}
               className={`relative mx-auto bg-white shadow-lg select-none touch-none overflow-hidden ${mode === 'add' ? 'cursor-crosshair' : mode === 'erase' ? 'cursor-cell' : ''}`}

@@ -126,7 +126,7 @@ export const PdfToTextTool: React.FC = () => {
 
       {!fileName && (
         <div className="space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
             <OcrLanguageChips selected={langs} onChange={setLangs} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
               <label className="flex items-center gap-2 text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-xl p-2.5 cursor-pointer">
@@ -145,7 +145,7 @@ export const PdfToTextTool: React.FC = () => {
       )}
 
       {progress && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-sm font-semibold text-white">
             <span>{progress.message}</span>
             {progress.value !== undefined && <span className="text-xs font-mono text-cyan-400">{Math.round(progress.value * 100)}%</span>}
@@ -161,7 +161,7 @@ export const PdfToTextTool: React.FC = () => {
       )}
 
       {text !== null && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-sm font-bold text-white truncate">{fileName}</p>

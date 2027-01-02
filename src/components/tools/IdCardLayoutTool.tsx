@@ -303,7 +303,7 @@ export const IdCardLayoutTool: React.FC<IdCardLayoutToolProps> = ({ onDocumentSa
       </div>
 
       {tab === 'idcard' ? (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-5">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {renderSlot('front', front, 'Front Side')}
             {renderSlot('back', back, 'Back Side (Optional)')}
@@ -426,7 +426,7 @@ export const IdCardLayoutTool: React.FC<IdCardLayoutToolProps> = ({ onDocumentSa
               subtitle="Great for handouts, lecture notes, receipts, and saving paper when printing"
             />
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-white truncate">{nupFile.name}</p>

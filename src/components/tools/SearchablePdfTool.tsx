@@ -140,7 +140,7 @@ export const SearchablePdfTool: React.FC<{ onDocumentSaved?: () => void }> = ({ 
 
       {!progress && !result && (
         <div className="space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
             <OcrLanguageChips selected={langs} onChange={setLangs} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
               <label className="flex items-center gap-2 text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-xl p-2.5 cursor-pointer">
@@ -175,7 +175,7 @@ export const SearchablePdfTool: React.FC<{ onDocumentSaved?: () => void }> = ({ 
       )}
 
       {progress && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-sm font-semibold text-white">
             <span>{progress.message}</span>
             {progress.value !== undefined && (
@@ -193,7 +193,7 @@ export const SearchablePdfTool: React.FC<{ onDocumentSaved?: () => void }> = ({ 
       )}
 
       {result && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 text-center">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 text-center">
           <span className="w-14 h-14 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-7 h-7" />
           </span>

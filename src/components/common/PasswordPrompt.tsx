@@ -27,7 +27,7 @@ export const PasswordPrompt: React.FC<PasswordPromptProps> = ({ fileName, error,
           e.preventDefault();
           if (password) onSubmit(password);
         }}
-        className="theme-panel w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl mb-[env(safe-area-inset-bottom)]"
+        className="theme-panel w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-lg mb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex items-start gap-3">
           <span className="w-10 h-10 rounded-full bg-amber-500/15 text-amber-400 flex items-center justify-center flex-shrink-0">

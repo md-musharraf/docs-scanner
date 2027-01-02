@@ -379,7 +379,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
       />
 
       {generatedLocked && generatedPdf && (
-        <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-slate-900 border border-emerald-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-emerald-400 text-xs font-bold">
             <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
             <span>Locked PDF ready: {generatedName} ({formatFileSize(generatedPdf.byteLength)})</span>
@@ -404,7 +404,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
       )}
 
       {images.length > 0 && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-md space-y-5 shadow-xl">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5 shadow-xl">
           {/* Header & Sort Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
@@ -421,7 +421,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
                 value={docName}
                 onChange={setDocName}
                 placeholder="Photos Document"
-                className="flex-1 min-w-[160px]"
+                className="w-full sm:w-auto sm:flex-1 sm:min-w-[180px]"
               />
               <button
                 type="button"
@@ -640,7 +640,7 @@ export const ImageToPdfTool: React.FC<ImageToPdfToolProps> = ({ onDocumentSaved 
                     alt={img.name}
                     className="w-full h-full object-contain"
                   />
-                  <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-white backdrop-blur-sm">
+                  <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-white">
                     Page {idx + 1}
                   </div>
                   {img.filter !== 'original' && (

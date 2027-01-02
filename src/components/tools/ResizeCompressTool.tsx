@@ -482,7 +482,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           }}
           className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer min-h-[40px] ${
             mode === 'target'
-              ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 font-bold'
+              ? 'bg-amber-600 text-white shadow-md font-bold'
               : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -498,7 +498,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           }}
           className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer min-h-[40px] ${
             mode === 'dimension'
-              ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 font-bold'
+              ? 'bg-amber-600 text-white shadow-md font-bold'
               : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -514,7 +514,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           }}
           className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer min-h-[40px] ${
             mode === 'manual'
-              ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 font-bold'
+              ? 'bg-amber-600 text-white shadow-md font-bold'
               : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -530,7 +530,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           }}
           className={`py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer min-h-[40px] ${
             mode === 'pdf_compress'
-              ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 font-bold'
+              ? 'bg-amber-600 text-white shadow-md font-bold'
               : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -552,7 +552,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
               icon="pdf"
             />
           ) : (
-            <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-md space-y-5 shadow-xl">
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5 shadow-xl">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
                 <div>
                   <h3 className="text-sm font-bold text-white truncate max-w-sm">
@@ -782,7 +782,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           />
 
           {images.length > 0 && (
-            <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-md space-y-5 shadow-xl">
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5 shadow-xl">
               {/* Controls Bar */}
               <div className="space-y-4 border-b border-slate-800 pb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1158,11 +1158,11 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
           aria-modal="true"
           aria-label="Image preview"
           onClick={() => setPreviewItem(null)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 cursor-pointer animate-in fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3 shadow-2xl cursor-default"
+            className="relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 shadow-lg cursor-default"
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <h4 className="text-sm font-bold text-white truncate">{previewItem.name}</h4>
@@ -1215,7 +1215,7 @@ export const ResizeCompressTool: React.FC<ResizeCompressToolProps> = ({ onDocume
                 <img
                   src={previewItem.originalUrl}
                   alt="Preview"
-                  className="max-w-full max-h-[55vh] object-contain rounded-lg shadow-2xl"
+                  className="max-w-full max-h-[55vh] object-contain rounded-lg shadow-lg"
                 />
               </div>
             )}

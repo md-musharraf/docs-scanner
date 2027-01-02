@@ -147,7 +147,7 @@ export const PdfToImageTool: React.FC = () => {
 
       {/* Rendering State */}
       {isRendering && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-8 text-center space-y-4">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-8 text-center space-y-4">
           <div className="w-12 h-12 border-4 border-cyan-500/20 border-t-cyan-500 rounded-full animate-spin mx-auto"></div>
           <div>
             <h3 className="text-base font-semibold text-white">Rendering High-Res Images...</h3>
@@ -160,7 +160,7 @@ export const PdfToImageTool: React.FC = () => {
 
       {/* Result Gallery & Controls */}
       {renderedPages.length > 0 && (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-md space-y-5 shadow-xl">
+        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5 shadow-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-sm font-bold text-white truncate max-w-sm">
@@ -280,7 +280,7 @@ export const PdfToImageTool: React.FC = () => {
           aria-modal="true"
           aria-label="Page image preview"
           onClick={closePreview}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 cursor-pointer animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 cursor-pointer animate-in fade-in"
         >
           <div className="relative max-w-4xl max-h-[90vh] overflow-auto rounded-2xl bg-white p-2">
             <img src={previewImage} alt="Preview" className="w-full h-auto max-h-[85vh] object-contain" />

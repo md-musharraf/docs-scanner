@@ -75,11 +75,11 @@ export interface ToolDefinition {
 }
 
 export const TOOL_GROUPS: { id: ToolGroup; title: string; subtitle: string }[] = [
-  { id: 'create', title: 'Create', subtitle: 'Make new PDFs from paper, photos or text' },
-  { id: 'organize', title: 'Organize', subtitle: 'Combine, split and rearrange pages' },
-  { id: 'edit', title: 'Edit & Sign', subtitle: 'Sign, stamp and annotate documents' },
+  { id: 'create', title: 'Scan & Create', subtitle: 'Make new PDFs from paper, photos or text' },
+  { id: 'organize', title: 'Organize PDF', subtitle: 'Combine, split and rearrange pages' },
+  { id: 'edit', title: 'Edit & Sign PDF', subtitle: 'Sign, stamp and annotate documents' },
   { id: 'security', title: 'Security', subtitle: 'Lock PDFs with a password or remove one' },
-  { id: 'convert', title: 'Convert & Optimize', subtitle: 'Change formats and shrink file size' },
+  { id: 'convert', title: 'Read, OCR & Convert', subtitle: 'Change formats and shrink file size' },
 ];
 
 export const TOOLS: ToolDefinition[] = [

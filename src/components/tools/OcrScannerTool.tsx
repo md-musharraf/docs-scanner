@@ -462,7 +462,7 @@ export const OcrScannerTool: React.FC<OcrScannerToolProps> = ({ onDocumentSaved 
 
       {/* Configuration & Input Queue */}
       {hasInput && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="min-w-0">
               <p className="text-sm font-bold text-white truncate">
@@ -595,14 +595,14 @@ export const OcrScannerTool: React.FC<OcrScannerToolProps> = ({ onDocumentSaved 
 
       {/* Progress Bar */}
       {progress && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-2">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-white">
             <span>{progress.message}</span>
             <span className="text-cyan-400 font-mono">{Math.round(progress.value * 100)}%</span>
           </div>
           <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-150"
+              className="h-full bg-blue-600 transition-all duration-150"
               style={{ width: `${Math.max(4, Math.round(progress.value * 100))}%` }}
             />
           </div>
@@ -611,7 +611,7 @@ export const OcrScannerTool: React.FC<OcrScannerToolProps> = ({ onDocumentSaved 
 
       {/* Results Workspace */}
       {pagesResult.length > 0 && !progress && (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
           {/* Stats & confidence */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="flex flex-wrap items-center gap-2">

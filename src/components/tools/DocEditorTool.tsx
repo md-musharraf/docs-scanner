@@ -403,7 +403,7 @@ export const DocEditorTool: React.FC<DocEditorToolProps> = ({ onDocumentSaved })
       </div>
 
       {/* Toolbar sticks under the app header while scrolling a long document */}
-      <div className="sticky top-[calc(max(env(safe-area-inset-top),8px)+52px)] z-20 bg-slate-900/95 backdrop-blur border border-slate-800 rounded-2xl p-1 flex items-center gap-0.5 overflow-x-auto no-scrollbar shadow-lg" role="toolbar" aria-label="Formatting">
+      <div className="sticky top-[calc(max(env(safe-area-inset-top),8px)+52px)] z-20 bg-paper-surface border border-paper-border rounded-xl p-1 flex items-center gap-0.5 overflow-x-auto no-scrollbar" role="toolbar" aria-label="Formatting">
         <ToolbarButton icon={Undo2} label="Undo" onClick={() => exec('undo')} />
         <ToolbarButton icon={Redo2} label="Redo" onClick={() => exec('redo')} />
         <span className="w-px h-6 bg-slate-800 mx-0.5 flex-shrink-0" />
